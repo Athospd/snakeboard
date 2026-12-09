@@ -1,0 +1,40 @@
+# A checkpoint workflow: the `gen` checkpoint decides, while running,
+# which `work` jobs exist. Watch the board: `work` is absent from the
+# initial graph, then appears mid-run when the checkpoint finishes
+# (the board redraws at that moment), with one branch per sample.
+#
+# Run it with: snakeboard --workflow examples/checkpoint-workflow
+
+
+def samples(wc):
+    return open(checkpoints.gen.get().output[0]).read().split()
+
+
+rule all:
+    input:
+        "agg.txt",
+
+
+checkpoint gen:
+    output:
+        "samples.txt",
+    run:
+        open(output[0], "w").write("a\nb\n")
+
+
+rule work:
+    output:
+        "out/{s}.txt",
+    run:
+        import time
+        time.sleep(2)
+        open(output[0], "w").write(wildcards.s + "\n")
+
+
+rule aggregate:
+    input:
+        lambda wc: expand("out/{s}.txt", s=samples(wc)),
+    output:
+        "agg.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input))

@@ -27,6 +27,9 @@ This package was promoted from a throwaway spike that proved the shape
 pip install .
 ```
 
+(A PyPI release is prepared — see `docs/RELEASING.md` — until it lands,
+install from a checkout as above.)
+
 Install it **non-editable** (a plain `pip install .`, or from PyPI once
 published). Snakemake 9 discovers logger plugins by scanning installed
 top-level packages named `snakemake_logger_plugin_<name>`; an editable
@@ -54,9 +57,77 @@ Try it on the example workflow (six rules, one of which fails on purpose):
 snakeboard --workflow examples/workflow
 ```
 
-Change `factor=2` to `3` in `examples/workflow/Snakefile`'s `count` rule
-and hit Refresh: `count` goes outdated ("params changed"), and so does
-everything downstream of it.
+Change `factor=2` to `3` in `examples/workflow/Snakefile`'s `count` rule:
+the board notices on its own (it watches the Snakefile) — `count` goes
+outdated with the specific reason ("Params have changed…: before: 2
+now: 3"), and so does everything downstream of it.
+
+## Running your pipeline
+
+**Run all** and **Stop** live in the sidebar; Stop kills the whole job
+tree and unlocks, so the next run starts cleanly. Runs started from
+anywhere else (a console `tar_make()` equivalent — a plain `snakemake`
+invocation) are mirrored at summary granularity as their outputs land.
+For one rule, focus it and use its toolbar/menu **Run** (or select
+several and use the group toolbar): that rebuilds the rule and its
+downstream via `--forcerun`. Extra arguments for every board-started
+run (a conda deployment, an executor plugin) pass through with
+repeated `--snakemake-arg`; runs are started with `--keep-going` and
+the board's logger plugin, never `-q` (which would silence the plugin
+and with it the live view). There is deliberately no `--until` in the
+run command: in Snakemake 9.27, provenance triggers are ignored for
+`--until` targets, so `--forcerun … --until …` silently runs zero jobs.
+
+## Why a rule reruns
+
+Click a rule: its details pane says why — the specific sentences
+Snakemake computes ("Missing output files: …", "Input files updated by
+another job: …", "Params have changed since last execution: … before:
+2 now: 3", "Code has changed…"), not just the summary's coarse status.
+Each output's recorded provenance (params and code *as built*, inputs,
+duration, shell command) sits next to it in the preview, so "before"
+and "after" are both on screen. Editing the Snakefile beside the open
+board updates all of this by itself.
+
+## Looking at outputs
+
+Double-click a rule for its values: CSV/TSV as tables (properly
+parsed — quoted commas survive — capped at 100 rows with the true
+total stated), JSON pretty-printed, text and logs capped with honest
+totals, images embedded, HTML in a sandboxed frame (scripts blocked),
+and anything else named as a binary file to open elsewhere. A pattern
+rule unfolds into its jobs with the **Branches** button over the
+focused rule (Escape folds): click a job for its own inputs, outputs,
+params, wildcards, log, and status — live while a run is going.
+
+## When a job fails
+
+The rule turns errored and its problem pane shows the exception, the
+job's log file(s), a copyable one-rule rerun command (plus the shell
+command for shell jobs), and the tail of the captured console — on
+POSIX, spawned jobs print exceptions to their stderr, which no logger
+plugin sees, so the board captures the console for exactly this.
+Failures are remembered: restart the board and the rule is still red
+with its log one double-click away, and the sidebar's **Runs** list
+shows recent outcomes (errored / stopped / crashed / succeeded).
+
+## Examples
+
+- `examples/workflow` — six rules, one failing on purpose: the tour.
+- `examples/checkpoint-workflow` — a checkpoint decides the job set
+  mid-run; watch `work` appear in the graph when it finishes.
+- `examples/wildcards-workflow` — 4 samples × 3 conditions; unfold
+  `process` into its 12 jobs.
+
+## Large workflows
+
+Refreshing is in-process: rule graph and summary together cost ~0.1 s
+on a small workflow after a one-off ~1 s import (the sidebar shows the
+measured times per refresh), versus ~3 s spawning CLI processes.
+Past 100 rules the widget renders only what's in view. Unfolding caps
+at 50 branches with a "+N more" count. DAG building itself still
+costs what Snakemake costs — on a worker thread, so the board stays
+responsive meanwhile.
 
 ## How it works
 

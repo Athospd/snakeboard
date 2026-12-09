@@ -1,0 +1,46 @@
+# A larger wildcard workflow: 4 samples x 3 conditions = 12 `process`
+# jobs under one pattern rule. Unfold it on the board (Branches
+# button on the focused `process` node) to see -- and click -- each
+# job. Change `factor` in `process` and watch the pattern go outdated
+# with the specific reason.
+#
+# Run it with: snakeboard --workflow examples/wildcards-workflow
+
+SAMPLES = ["a", "b", "c", "d"]
+CONDITIONS = ["ctrl", "drug1", "drug2"]
+
+
+rule all:
+    input:
+        "summary.txt",
+
+
+rule prep:
+    output:
+        "prep/{s}.txt",
+    run:
+        open(output[0], "w").write((wildcards.s + "\n") * (SAMPLES.index(wildcards.s) + 1))
+
+
+rule process:
+    input:
+        "prep/{s}.txt",
+    output:
+        "processed/{s}_{c}.txt",
+    params:
+        factor=2,
+    run:
+        import time
+        time.sleep(1)
+        value = len(open(input[0]).readlines()) * params.factor
+        open(output[0], "w").write(f"{value} {wildcards.c}\n")
+
+
+rule summarize:
+    input:
+        expand("processed/{s}_{c}.txt", s=SAMPLES, c=CONDITIONS),
+    output:
+        "summary.txt",
+    run:
+        total = sum(int(open(f).read().split()[0]) for f in input)
+        open(output[0], "w").write(f"total: {total}\n")

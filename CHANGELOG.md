@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.1.0] - 2026-12-09
 
 - Step 1 of `docs/PORTING_PLAN.md`: the safety net. The spike's browser
   checks are ported as assertions in `tests/browser_check.py` (draw,
@@ -52,6 +52,14 @@
   sidebar lists recent runs, and on startup the last run's errors
   recolor the graph — a failed rule stays red with its log one
   double-click away across restarts. Browser scenario D proves it.
+- Step 7 of `docs/PORTING_PLAN.md`: job-level view. Pattern rules
+  unfold into their wildcard jobs using the widget's existing
+  unfold machinery (no widget change, no re-vendoring): per-job data
+  is extracted in the DAG wrapper, branch statuses come from the
+  summary, live logger events (by wildcards), and recorded errors —
+  ordered errored/running/outdated/uptodate, capped at 50 with a
+  `more` count. Clicking a branch shows that job's pane. The
+  contract doc records the unfold command and branch-click input.
 - Step 8 of `docs/PORTING_PLAN.md`: scale and robustness. A file
   poller (Snakefile + metadata signature, 2 s) refreshes the board on
   external edits and mirrors console runs at summary granularity;
@@ -61,36 +69,13 @@
   `--snakemake-arg`. The optional shareable HTML snapshot was
   deferred: with several vendored script files it is not cheap, and
   nothing has asked for it yet.
-- Step 7 of `docs/PORTING_PLAN.md`: job-level view. Pattern rules
-  unfold into their wildcard jobs using the widget's existing
-  unfold machinery (no widget change, no re-vendoring): per-job data
-  is extracted in the DAG wrapper, branch statuses come from the
-  summary, live logger events (by wildcards), and recorded errors —
-  ordered errored/running/outdated/uptodate, capped at 50 with a
-  `more` count. Clicking a branch shows that job's pane. The
-  contract doc records the unfold command and branch-click input.
-
-## [0.1.0] - 2026-12-09
-
-Initial scaffold, promoted from the 2026-11-22 spike (findings in the R
-board's repository, `docs/design/snakemake-comparison.md`). The spike
-answered its three questions yes; this is the same board as a package,
-named **snakeboard**:
-
-- The Shiny for Python host (`snakeboard/app.py`): the shared widget's
-  markup and messages, Run / Stop / Refresh, a preview / problem pane,
-  settled statuses sent at the end of a run.
-- The poller (`graph.py`): rules, edges, levels, per-output status and
-  reason from `--rulegraph` / `--summary`, folded by rule.
-- The logger plugin (`snakemake_logger_plugin_snakeboard`), shipped as a
-  top-level package in the distribution instead of a `PYTHONPATH`
-  folder, so `--logger snakeboard` works from an installed wheel.
-- The front-end bundle vendored from the R board at `06c4714`
-  (after its 0.5.1 release), pinned with hashes in
-  `docs/FRONTEND_CONTRACT.md`; `tools/vendor_frontend.py` refreshes it.
-  In this package the bundle file is `snakeboard.js`.
-- Unit tests for the event folding, the graph/summary parsing, and the
-  plugin. The spike's Playwright checks are not ported yet.
+- Initial scaffold, promoted from the 2026-11-22 spike (findings in
+  the R board's repository, `docs/design/snakemake-comparison.md`):
+  the Shiny for Python host speaking the shared widget's contract,
+  the poller, the logger plugin shipped as a top-level package so
+  `--logger snakeboard` works from an installed wheel, and the
+  front-end bundle vendored pinned at the R board's `06c4714`
+  (hashes in `docs/FRONTEND_CONTRACT.md`).
 
 Known limits are listed in the README (CLI-speed refreshes, coarse
 reasons, errors lost on restart, checkpoints rebuilding the DAG).
