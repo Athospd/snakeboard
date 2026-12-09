@@ -104,7 +104,16 @@ def idle_statuses(state, errors):
         if r.name in errors and r.pending:
             out[r.name] = ("errored", "errored in the last run")
         elif r.pending:
-            out[r.name] = ("outdated", "; ".join(r.reasons))
+            details = getattr(r, "details", None) or []
+            if details:
+                # the specific sentences ("before: 2 now: 3"); cap the
+                # node description, the preview pane lists them all
+                text = "; ".join(details[:3])
+                if len(details) > 3:
+                    text += f"; … +{len(details) - 3} more"
+                out[r.name] = ("outdated", text)
+            else:
+                out[r.name] = ("outdated", "; ".join(r.reasons))
         else:
             out[r.name] = ("uptodate", "")
     return out

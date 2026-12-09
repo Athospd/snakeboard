@@ -21,6 +21,14 @@
   measured). `--via-cli` keeps the old path as a fallback. Because
   Snakemake refuses to run inside Shiny's already-running event loop,
   fetches made from async code hop to a dedicated worker thread.
+- Step 3 of `docs/PORTING_PLAN.md`: specific rerun reasons and
+  per-output metadata. The wrapper extracts each rule's detailed
+  reason strings from the built DAG ("before: 2 now: 3", "Input files
+  updated by another job: …") into node descriptions and a
+  "Why outdated" preview section; each output's recorded provenance
+  (params/code as built, inputs, built-in duration, shell command)
+  from `.snakemake/metadata/` is attached and shown in the preview.
+  The `--via-cli` fallback keeps the coarse summary statuses.
 
 ## [0.1.0] - 2026-12-09
 

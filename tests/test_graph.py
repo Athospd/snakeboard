@@ -1,5 +1,6 @@
 """Parsing Snakemake's --rulegraph and --summary, and folding by rule."""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -61,6 +62,60 @@ class BoardState(unittest.TestCase):
         self.assertEqual(count.level, 2)
         self.assertEqual(state["rules"]["summary"].level, 3)
         self.assertIsNone(state["summary_error"])
+
+
+class MetadataFor(unittest.TestCase):
+    def _write(self, wf: Path, output: str, payload: str):
+        import base64
+
+        meta_dir = wf / ".snakemake" / "metadata"
+        meta_dir.mkdir(parents=True)
+        name = base64.b64encode(output.encode()).decode()
+        (meta_dir / name).write_text(payload, encoding="utf-8")
+
+    def test_reads_recorded_metadata(self):
+        import json
+
+        from snakeboard.graph import metadata_for
+
+        with tempfile.TemporaryDirectory() as td:
+            wf = Path(td)
+            self._write(wf, "count/a.txt", json.dumps(
+                {"params": ["2"], "starttime": 10.0, "endtime": 11.5}))
+            md = metadata_for(wf, "count/a.txt")
+            self.assertEqual(md["params"], ["2"])
+            self.assertEqual(md["endtime"] - md["starttime"], 1.5)
+
+    def test_missing_or_malformed_is_none(self):
+        from snakeboard.graph import metadata_for
+
+        with tempfile.TemporaryDirectory() as td:
+            wf = Path(td)
+            self.assertIsNone(metadata_for(wf, "never/built.txt"))
+            self._write(wf, "bad.txt", "not json")
+            self.assertIsNone(metadata_for(wf, "bad.txt"))
+
+    def test_board_state_attaches_metadata(self):
+        import base64
+        import json
+
+        def runner(cmd, cwd, timeout):
+            if "--rulegraph" in cmd:
+                return SimpleNamespace(returncode=0, stdout=DOT, stderr="")
+            return SimpleNamespace(returncode=0, stdout=SUMMARY, stderr="")
+
+        with tempfile.TemporaryDirectory() as td:
+            wf = Path(td)
+            meta_dir = wf / ".snakemake" / "metadata"
+            meta_dir.mkdir(parents=True)
+            name = base64.b64encode(b"count/a.txt").decode()
+            (meta_dir / name).write_text(
+                json.dumps({"params": ["2"]}), encoding="utf-8")
+            state = board_state(wf, runner=runner, use_api=False)
+            row = state["rules"]["count"].outputs[0]
+            self.assertEqual(row["metadata"]["params"], ["2"])
+            # the CLI fallback has no detailed reasons
+            self.assertEqual(state["rules"]["count"].details, [])
 
 
 if __name__ == "__main__":

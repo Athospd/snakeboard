@@ -41,11 +41,12 @@ class RunProgress(unittest.TestCase):
         self.assertEqual(node_type("canceled"), "outdated")
 
 
-def rule(name, pending_statuses):
+def rule(name, pending_statuses, details=None):
     return SimpleNamespace(
         name=name,
         pending=[{"status": s} for s in pending_statuses],
         reasons=sorted(set(pending_statuses)),
+        details=details or [],
     )
 
 
@@ -61,6 +62,27 @@ class IdleStatuses(unittest.TestCase):
         self.assertEqual(out["count"], ("outdated", "params changed"))
         self.assertEqual(out["forecast"][0], "errored")
         self.assertEqual(out["summary"], ("uptodate", ""))
+
+    def test_detailed_reasons_become_the_description(self):
+        state = {"rules": {"count": rule(
+            "count", ["params changed"],
+            details=["Params have changed since last execution: before: 2 now: 3"])}}
+        out = idle_statuses(state, {})
+        self.assertEqual(out["count"], (
+            "outdated",
+            "Params have changed since last execution: before: 2 now: 3"))
+
+    def test_description_caps_detailed_reasons(self):
+        details = [f"reason {i}" for i in range(5)]
+        state = {"rules": {"slow": rule("slow", ["missing"], details=details)}}
+        out = idle_statuses(state, {})
+        self.assertEqual(out["slow"][1], "reason 0; reason 1; reason 2; … +2 more")
+
+    def test_missing_details_attribute_falls_back(self):
+        bare = SimpleNamespace(name="x", pending=[{"status": "missing"}],
+                               reasons=["missing"])
+        out = idle_statuses({"rules": {"x": bare}}, {})
+        self.assertEqual(out["x"], ("outdated", "missing"))
 
     def test_error_without_pending_outputs_is_not_errored(self):
         # an errored rule whose outputs are all built again is not red:

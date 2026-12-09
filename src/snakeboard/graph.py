@@ -9,10 +9,14 @@ Both are read in-process through `snakeboard.dagapi` (the one confined
 wrapper around `snakemake.api`), which brings a refresh on a small
 workflow from ~3.5 s of CLI spawning to ~0.15 s. The CLI path remains
 as a fallback (`board_state(..., use_api=False)`, the board's
-`--via-cli` flag) and as the injectable seam the unit tests use.
+`--via-cli` flag) and as the injectable seam the unit tests use. The
+CLI fallback carries only the coarse summary statuses; detailed
+rerun reasons (`Rule.details`) come from the in-process path.
 """
+import base64
 import csv
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -53,6 +57,7 @@ class Rule:
     name: str
     outputs: list = field(default_factory=list)  # rows of --summary
     level: int = 1
+    details: list = field(default_factory=list)  # detailed rerun reasons (in-process path)
 
     @property
     def pending(self):
@@ -95,13 +100,36 @@ def levels(rules, edges):
     return level
 
 
-def _assemble(workflow_dir, rules, edges, rows, error, timings):
+def metadata_for(workflow_dir, output_file):
+    """The provenance record Snakemake kept for one output, or None.
+
+    One JSON file per output under `.snakemake/metadata/`, named by the
+    base64 of the output path: params and code as built, input
+    checksums, shell command, log paths, start/end times. Absent for
+    outputs never built (and for the rule that failed building them).
+    """
+    name = base64.b64encode(output_file.encode()).decode()
+    path = Path(workflow_dir) / ".snakemake" / "metadata" / name
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _assemble(workflow_dir, rules, edges, rows, error, timings, reasons=None):
     by_rule = {r: Rule(r) for r in rules}
     for row in rows or []:
         if row["rule"] in by_rule:
+            metadata = metadata_for(workflow_dir, row["output_file"])
+            if metadata is not None:
+                row = {**row, "metadata": metadata}
             by_rule[row["rule"]].outputs.append(row)
     for r, lv in levels(rules, edges).items():
         by_rule[r].level = lv
+    if reasons:
+        for name, texts in reasons.items():
+            if name in by_rule:
+                by_rule[name].details = list(texts)
     return {"rules": by_rule, "edges": edges, "summary_error": error,
             "timings": timings, "workflow_dir": Path(workflow_dir)}
 
@@ -116,10 +144,11 @@ def board_state(workflow_dir, runner=None, use_api=True):
     if runner is None and use_api:
         from . import dagapi
 
-        dot, summary_text, error, timings = dagapi.fetch(workflow_dir)
-        rules, edges = parse_rulegraph(dot)
-        rows = parse_summary(summary_text) if summary_text else None
-        return _assemble(workflow_dir, rules, edges, rows, error, timings)
+        fetched = dagapi.fetch(workflow_dir)
+        rules, edges = parse_rulegraph(fetched.dot)
+        rows = parse_summary(fetched.summary) if fetched.summary else None
+        return _assemble(workflow_dir, rules, edges, rows, fetched.summary_error,
+                         fetched.timings, reasons=fetched.reasons)
 
     out, t_graph = run_snakemake(workflow_dir, "--rulegraph", runner=runner)
     if out.returncode != 0:

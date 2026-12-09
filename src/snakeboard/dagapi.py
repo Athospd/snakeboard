@@ -15,6 +15,9 @@ and handed to `graph.parse_rulegraph` / `graph.parse_summary`:
   "None" — the wrapper treats that as an error, loudly)
 - the summary table, same TSV the CLI prints
 
+plus, from the DAG the summary build leaves behind, each rule's
+detailed rerun reasons (see `_extract_reasons`).
+
 Execution is not done here: runs still go through the `Runner`
 subprocess, so a workflow's jobs (and their failures) behave exactly
 as they do from the command line. Only reading state is in-process,
@@ -33,7 +36,11 @@ import contextlib
 import io
 import os
 import time
+from collections import namedtuple
 from pathlib import Path
+
+FetchResult = namedtuple(
+    "FetchResult", ["dot", "summary", "summary_error", "timings", "reasons"])
 
 _EXECUTOR = None
 
@@ -80,8 +87,31 @@ def _snakefile_for(workflow_dir: Path) -> Path:
     return workflow_dir / "Snakefile"  # the API raises a clear error for it
 
 
+def _extract_reasons(wf_api):
+    """{rule name: [detailed reason strings]} from the built DAG.
+
+    The summary above gives coarse statuses ("params changed"); the
+    DAG's per-job Reason objects carry the specifics ("Params have
+    changed since last execution: … before: 2 now: 3", "Input files
+    updated by another job: count/a.txt"). This reaches through
+    `wf_api._workflow.dag` — private internals, confined to this
+    module by design. Any failure degrades to {} and the caller falls
+    back to the coarse summary reasons.
+    """
+    try:
+        dag = wf_api._workflow.dag
+        reasons = {}
+        for job in dag.needrun_jobs(exclude_finished=False):
+            reason = dag.reason(job)
+            if reason:
+                reasons.setdefault(job.rule.name, set()).add(str(reason))
+        return {name: sorted(texts) for name, texts in reasons.items()}
+    except Exception:
+        return {}
+
+
 def fetch(workflow_dir, make_api=None):
-    """(rulegraph_dot, summary_tsv_or_None, summary_error_or_None, timings).
+    """FetchResult(dot, summary_tsv_or_None, summary_error_or_None, timings, reasons).
 
     `make_api()` returns (api, resource_settings, dag_dot_settings,
     dag_plain_settings); injectable for tests. Raises RuntimeError if
@@ -123,6 +153,7 @@ def _fetch_sync(workflow_dir, make_api=None):
             except Exception as e:
                 summary, summary_error = None, (str(e)[-800:] or repr(e))
                 timings.setdefault("summary", 0.0)
+            reasons = _extract_reasons(wf_api)
     except RuntimeError:
         raise
     except Exception as e:
@@ -135,4 +166,4 @@ def _fetch_sync(workflow_dir, make_api=None):
                 os.chdir(before)
             except OSError:
                 pass
-    return dot, summary, summary_error, timings
+    return FetchResult(dot, summary, summary_error, timings, reasons)

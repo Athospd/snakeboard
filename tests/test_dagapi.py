@@ -36,9 +36,40 @@ class FakeDag:
         sys.stdout.write(SUMMARY)
 
 
+class FakeReason:
+    def __init__(self, text):
+        self.text = text
+
+    def __bool__(self):
+        return True
+
+    def __str__(self):
+        return self.text
+
+
+class FakeJob:
+    def __init__(self, rule_name, text):
+        self.rule = SimpleNamespace(name=rule_name)
+        self.text = text
+
+
+class FakeDagObj:
+    """Stands in for the built Workflow.dag the wrapper reads reasons from."""
+
+    def __init__(self, jobs):
+        self.jobs = jobs
+
+    def needrun_jobs(self, exclude_finished=False):
+        return self.jobs
+
+    def reason(self, job):
+        return FakeReason(job.text) if job.text else None
+
+
 class FakeWorkflowApi:
     def __init__(self, api):
         self.api = api
+        self._workflow = SimpleNamespace(dag=FakeDagObj(api.jobs))
 
     def dag(self, dag_settings=None):
         return FakeDag(self.api, dag_settings)
@@ -47,11 +78,17 @@ class FakeWorkflowApi:
 class FakeApi:
     """Stands in for SnakemakeApi; optionally chdirs like the real one."""
 
-    def __init__(self, dot_text=None, fail_summary=False, chdir=False):
+    def __init__(self, dot_text=None, fail_summary=False, chdir=False, jobs=None):
         self.dot_text = DOT if dot_text is None else dot_text
         self.fail_summary = fail_summary
         self.chdir = chdir
         self.workflow_kwargs = None
+        text = ("Params have changed since last execution: Union of exclusive "
+                "params before and now across all output: before: 2 now: 3")
+        self.jobs = jobs if jobs is not None else [
+            FakeJob("count", text), FakeJob("count", text),  # dupes dedupe
+            FakeJob("slow", "Input files updated by another job: count/a.txt"),
+        ]
 
     def __enter__(self):
         return self
@@ -79,19 +116,25 @@ class FetchPlumbing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             wf = Path(td)
             (wf / "Snakefile").write_text("rule all:\n    pass\n", encoding="utf-8")
-            dot, summary, error, timings = dagapi.fetch(wf, make_api=make_api())
+            dot, summary, error, timings, reasons = dagapi.fetch(wf, make_api=make_api())
             self.assertEqual(dot, DOT)
             self.assertEqual(summary, SUMMARY)
             self.assertIsNone(error)
             self.assertEqual(set(timings), {"rulegraph", "summary"})
             for v in timings.values():
                 self.assertGreaterEqual(v, 0.0)
+            self.assertEqual(reasons, {
+                "count": ["Params have changed since last execution: Union of "
+                          "exclusive params before and now across all output: "
+                          "before: 2 now: 3"],
+                "slow": ["Input files updated by another job: count/a.txt"],
+            })
 
     def test_summary_failure_is_isolated(self):
         with tempfile.TemporaryDirectory() as td:
             wf = Path(td)
             (wf / "Snakefile").write_text("rule all:\n    pass\n", encoding="utf-8")
-            dot, summary, error, timings = dagapi.fetch(
+            dot, summary, error, timings, reasons = dagapi.fetch(
                 wf, make_api=make_api(fail_summary=True))
             self.assertEqual(dot, DOT)
             self.assertIsNone(summary)
@@ -177,6 +220,7 @@ class RealApi(unittest.TestCase):
             ok = state["rules"]["ok"]
             self.assertEqual(len(ok.outputs), 1)
             self.assertEqual(ok.reasons, ["missing"])
+            self.assertEqual(ok.details, ["Missing output files: ok.txt"])
             self.assertEqual(ok.level, 1)
             self.assertEqual(set(state["timings"]), {"rulegraph", "summary"})
 

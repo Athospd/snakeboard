@@ -226,6 +226,10 @@ def scenario_a(browser, shots):
             check("table.csv" in preview and "count" in preview,
                   f"table.csv previewed as a table, got: {preview[:300]!r}", page)
             say("  table.csv previewed")
+
+            preview = dblclick_until(page, "count", "params:",
+                                     "count's preview shows its recorded metadata")
+            say("  count's metadata (params) shown")
             shot(page, "a4-preview.png")
 
             snakefile = wf / "Snakefile"
@@ -242,8 +246,8 @@ def scenario_a(browser, shots):
             for downstream in ("slow", "table", "summary"):
                 check(st.get(downstream) == "outdated",
                       f"{downstream} outdated downstream of count, got {st}", page)
-            preview = dblclick_until(page, "count", "params changed",
-                                     "count's preview names the reason")
+            preview = dblclick_until(page, "count", "before: 2 now: 3",
+                                     "count's preview names the detailed reason")
             say("  param change: count outdated (params changed), downstream outdated")
             shot(page, "a5-params-changed.png")
 

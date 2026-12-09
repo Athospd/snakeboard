@@ -65,8 +65,12 @@ Three pieces, mirroring the spike:
 - **Poller** (`snakeboard/graph.py`, reading through
   `snakeboard/dagapi.py`): rules, edges, levels, per-output statuses
   and reasons, from the in-process `snakemake.api` — read without
-  running the workflow. The CLI (`--rulegraph`/`--summary` subprocesses)
-  remains as a fallback behind `--via-cli`.
+  running the workflow. Reasons are the specific ones ("Params have
+  changed…: before: 2 now: 3", "Input files updated by another job:
+  …"), and each output's recorded metadata (params and code as built,
+  inputs, duration, shell command) is attached for the preview pane.
+  The CLI (`--rulegraph`/`--summary` subprocesses) remains as a
+  fallback behind `--via-cli`, with only the coarse summary statuses.
 - **Logger plugin** (`snakemake_logger_plugin_snakeboard`): ships with
   this distribution as a top-level package, so Snakemake finds it and
   `--logger snakeboard` turns it on. Each job event becomes one JSON
@@ -95,8 +99,9 @@ Inherited from the spike, deliberately:
   after that a refresh on a small workflow is ~0.1 s (measured against
   ~3 s for the CLI path). A DAG that takes minutes to build still
   takes minutes — now on a worker thread, not a subprocess.
-- **Coarse reasons.** `--summary` says "params changed", not "before: 2,
-  now: 3" (the dry run says that; parsing it is future work).
+- **Detailed reasons need the in-process path.** They are read from
+  the built DAG's per-job reason objects; `--via-cli` falls back to
+  the summary's coarse statuses ("params changed").
 - **Errors don't survive a restart.** Snakemake keeps no failure record;
   the board knows a rule errored only because it watched the run. Keeping
   run history is future work.

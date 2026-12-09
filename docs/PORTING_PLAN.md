@@ -123,6 +123,17 @@ should say that.
 *Done when:* editing a param shows *which* param changed, from what to
 what, on the affected rule — the spike's check #5, in words.
 
+*Status: done — reasons are extracted in-process from the built
+DAG's per-job Reason objects (`dagapi._extract_reasons`, sorted and
+deduped per rule; any failure degrades to the coarse summary
+statuses), shown capped in node descriptions and in full under
+"Why outdated" in the preview. One JSON provenance record per
+output is read from `.snakemake/metadata/` (`graph.metadata_for`)
+and shown per output (duration, params as built, inputs, shell
+command/code). The browser check asserts "before: 2 now: 3" and the
+metadata params end to end. The `--via-cli` fallback has summary
+statuses only.*
+
 ### Step 4 — Control parity: focus, node actions, reproduce
 
 The widget already emits focus/selection and can declare node actions;

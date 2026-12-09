@@ -152,6 +152,25 @@ class Runner:
             pass  # unlocking is best-effort; Snakemake says so itself
 
 
+def _metadata_lines(output_row):
+    """What Snakemake recorded for this output, as pane elements."""
+    md = output_row.get("metadata")
+    if not md:
+        return []
+    lines = []
+    if md.get("starttime") is not None and md.get("endtime") is not None:
+        lines.append(ui.p(f"built in {md['endtime'] - md['starttime']:.1f} s"))
+    if md.get("params"):
+        lines.append(ui.p("params: " + json.dumps(md["params"], default=str)))
+    if md.get("input"):
+        lines.append(ui.p("inputs: " + ", ".join(str(i) for i in md["input"])))
+    if md.get("shellcmd"):
+        lines += [ui.h6("Shell command"), ui.pre(str(md["shellcmd"])[:1000])]
+    elif md.get("code"):
+        lines += [ui.h6("Code"), ui.pre(str(md["code"]).strip()[:1000])]
+    return lines
+
+
 def _read_lines(paths, workflow_dir):
     out = []
     for p in paths:
@@ -290,9 +309,13 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
             if rule is None:
                 return ui.p(f"Unknown rule {name}")
             parts = []
+            if rule.details:
+                parts += [ui.h6("Why outdated"),
+                          ui.tags.ul(*[ui.tags.li(d) for d in rule.details])]
             for o in rule.outputs:
                 path = workflow_dir / o["output_file"]
                 parts.append(ui.h6(f"{o['output_file']}  ({o['status']})"))
+                parts += _metadata_lines(o)
                 if not path.exists():
                     parts.append(ui.p("not built"))
                 elif path.suffix == ".csv":
