@@ -110,6 +110,8 @@ Tests are stdlib `unittest` (they also run under pytest). The graph/event
 folding and the plugin are unit-tested against canned Snakemake output;
 the browser checks from the spike (drawing, clicks, live run, error,
 preview, changed param, Stop) are not yet ported — see `CHANGELOG.md`.
+What remains for a full port, step by step, is in
+[`docs/PORTING_PLAN.md`](docs/PORTING_PLAN.md).
 
 ## License
 
