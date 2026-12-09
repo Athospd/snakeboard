@@ -1,7 +1,7 @@
-# The example workflow for targetsboard-snakemake (from the 2026-11-22 spike):
+# The example workflow for snakeboard (from the 2026-11-22 spike):
 # wildcards (branches), a slow rule to watch live, a table output to preview,
 # and a rule that fails on purpose, after writing its log.
-# Run the board on this folder with: targetsboard-snakemake --workflow examples/workflow
+# Run the board on this folder with: snakeboard --workflow examples/workflow
 SAMPLES = ["a", "b", "c"]
 
 
