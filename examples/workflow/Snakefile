@@ -1,0 +1,77 @@
+# The example workflow for targetsboard-snakemake (from the 2026-11-22 spike):
+# wildcards (branches), a slow rule to watch live, a table output to preview,
+# and a rule that fails until it's fixed (as `forecast` does in targetsboard's demo).
+# Run the board on this folder with: targetsboard-snakemake --workflow examples/workflow
+SAMPLES = ["a", "b", "c"]
+
+
+rule all:
+    input:
+        "summary.txt",
+        "table.csv",
+        "forecast.txt",
+
+
+rule raw:
+    output:
+        "raw/{s}.txt",
+    run:
+        import time
+        time.sleep(1)
+        open(output[0], "w").write((wildcards.s + "\n") * (3 + SAMPLES.index(wildcards.s)))
+
+
+rule count:
+    input:
+        "raw/{s}.txt",
+    output:
+        "count/{s}.txt",
+    params:
+        factor=2,
+    run:
+        import time
+        time.sleep(1)
+        open(output[0], "w").write(str(len(open(input[0]).readlines()) * params.factor))
+
+
+rule slow:
+    input:
+        "count/{s}.txt",
+    output:
+        "slow/{s}.txt",
+    run:
+        import time
+        time.sleep(4)
+        open(output[0], "w").write(open(input[0]).read())
+
+
+rule summary:
+    input:
+        expand("slow/{s}.txt", s=SAMPLES),
+    output:
+        "summary.txt",
+    run:
+        total = sum(int(open(f).read()) for f in input)
+        open(output[0], "w").write(f"total: {total}\n")
+
+
+rule table:
+    input:
+        expand("count/{s}.txt", s=SAMPLES),
+    output:
+        "table.csv",
+    run:
+        rows = ["sample,count"] + [f"{s},{open(f).read()}" for s, f in zip(SAMPLES, input)]
+        open(output[0], "w").write("\n".join(rows) + "\n")
+
+
+rule forecast:
+    input:
+        "summary.txt",
+    output:
+        "forecast.txt",
+    log:
+        "logs/forecast.log",
+    run:
+        open(log[0], "w").write("reading summary.txt\nlooking for column 'wind'\n")
+        raise ValueError("forecast needs a 'wind' column; summary.txt has 'total'")

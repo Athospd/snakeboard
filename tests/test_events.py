@@ -1,0 +1,74 @@
+"""The run folding: logger events -> per-rule progress, errors, statuses."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from targetsboard_snakemake.events import idle_statuses, node_type, run_progress
+
+
+class RunProgress(unittest.TestCase):
+    def test_counts_and_error_detail(self):
+        events = [
+            {"event": "run_info", "stats": {"count": 3, "total": 3}},
+            {"event": "job_info", "jobid": 1, "rule_name": "count"},
+            {"event": "job_info", "jobid": 2, "rule_name": "count"},
+            {"event": "job_finished", "job_id": 1},
+            {"event": "error", "msg": "RuleException: boom\n  at count"},
+            {"event": "job_error", "jobid": 2, "rule_name": "count", "log": ["logs/x.log"]},
+        ]
+        running, per_rule, errors = run_progress(events)
+        self.assertEqual(per_rule["count"], {"total": 3, "done": 2, "errored": 1})
+        self.assertEqual(running, set())
+        # the exception from the error event just before the job_error wins
+        self.assertEqual(errors["count"]["detail"], "RuleException: boom\n  at count")
+        self.assertEqual(errors["count"]["job"]["log"], ["logs/x.log"])
+
+    def test_running_rules(self):
+        events = [
+            {"event": "run_info", "stats": {"slow": 3}},
+            {"event": "job_info", "jobid": 7, "rule_name": "slow"},
+        ]
+        running, per_rule, errors = run_progress(events)
+        self.assertEqual(running, {"slow"})
+        self.assertEqual(per_rule["slow"]["total"], 3)
+        self.assertEqual(errors, {})
+
+    def test_node_type_falls_back_to_outdated(self):
+        self.assertEqual(node_type("running"), "running")
+        self.assertEqual(node_type("canceled"), "outdated")
+
+
+def rule(name, pending_statuses):
+    return SimpleNamespace(
+        name=name,
+        pending=[{"status": s} for s in pending_statuses],
+        reasons=sorted(set(pending_statuses)),
+    )
+
+
+class IdleStatuses(unittest.TestCase):
+    def test_pending_errored_and_clean(self):
+        state = {"rules": {
+            "count": rule("count", ["params changed"]),
+            "forecast": rule("forecast", ["missing"]),
+            "summary": rule("summary", []),
+        }}
+        errors = {"forecast": {"job": {}, "detail": "x"}}
+        out = idle_statuses(state, errors)
+        self.assertEqual(out["count"], ("outdated", "params changed"))
+        self.assertEqual(out["forecast"][0], "errored")
+        self.assertEqual(out["summary"], ("uptodate", ""))
+
+    def test_error_without_pending_outputs_is_not_errored(self):
+        # an errored rule whose outputs are all built again is not red:
+        # --summary is the authority between runs
+        state = {"rules": {"forecast": rule("forecast", [])}}
+        out = idle_statuses(state, {"forecast": {"job": {}, "detail": "x"}})
+        self.assertEqual(out["forecast"], ("uptodate", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

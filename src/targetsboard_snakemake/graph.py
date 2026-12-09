@@ -1,0 +1,117 @@
+"""Snakemake's workflow, as the board's nodes, edges and statuses.
+
+A node is a rule, the way a pattern is one target on the board: its jobs
+(one per wildcard value) are its branches. Statuses and reasons come from
+``snakemake --summary``, which says per output file whether it is up to
+date and, if not, why.
+
+Both are read from the CLI for now. That costs 1.5-3 s per call, so a
+refresh takes about 4 s on a small workflow; calling ``snakemake.api``
+in-process is the known next step (see the README's limits).
+"""
+import csv
+import io
+import re
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def snakemake_cmd() -> list:
+    """How to invoke Snakemake: the `snakemake` script if there is one,
+    else this interpreter's module (so a board launched from a venv finds
+    that venv's Snakemake)."""
+    exe = shutil.which("snakemake")
+    if exe:
+        return [exe]
+    return [sys.executable, "-m", "snakemake"]
+
+
+def run_snakemake(workflow_dir, *args, timeout=120, runner=None):
+    """Run Snakemake in `workflow_dir`; return (completed process, seconds).
+
+    `runner(cmd, cwd, timeout)` is injectable for tests.
+    """
+    cmd = [*snakemake_cmd(), *args]
+    cwd = str(workflow_dir)
+    t0 = time.time()
+    if runner is None:
+        out = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+                             timeout=timeout, encoding="utf-8", errors="replace")
+    else:
+        out = runner(cmd, cwd, timeout)
+    return out, time.time() - t0
+
+
+@dataclass
+class Rule:
+    name: str
+    outputs: list = field(default_factory=list)  # rows of --summary
+    level: int = 1
+
+    @property
+    def pending(self):
+        return [o for o in self.outputs if o["plan"] != "no update"]
+
+    @property
+    def reasons(self):
+        return sorted({o["status"] for o in self.pending})
+
+
+def parse_rulegraph(text: str):
+    """Rules and their edges, from `snakemake --rulegraph` (DOT)."""
+    labels = dict(re.findall(r'^\s*(\d+)\s*\[label\s*=\s*"([^"]+)"', text, re.M))
+    edges = [(labels[a], labels[b]) for a, b in re.findall(r"^\s*(\d+) -> (\d+)", text, re.M)
+             if a in labels and b in labels]
+    rules = [r for r in labels.values() if r != "all"]
+    edges = [(a, b) for a, b in edges if "all" not in (a, b)]
+    return rules, edges
+
+
+def parse_summary(text: str):
+    """One row per output file: output_file, date, rule, log-file(s), status, plan.
+
+    Snakemake prints other lines before the table, so the header is found
+    first. Returns None if there is no table.
+    """
+    idx = text.find("output_file")
+    if idx < 0:
+        return None
+    return list(csv.DictReader(io.StringIO(text[idx:]), delimiter="\t"))
+
+
+def levels(rules, edges):
+    """Longest path from a root, per rule: the board's layout level."""
+    level = {r: 1 for r in rules}
+    for _ in rules:  # rules are few and the graph is a DAG; this converges
+        for a, b in edges:
+            if a in level and b in level:
+                level[b] = max(level[b], level[a] + 1)
+    return level
+
+
+def board_state(workflow_dir, runner=None):
+    """Everything the board draws: rules (with outputs and reasons), edges, timings."""
+    out, t_graph = run_snakemake(workflow_dir, "--rulegraph", runner=runner)
+    if out.returncode != 0:
+        raise RuntimeError(out.stderr[-500:])
+    rules, edges = parse_rulegraph(out.stdout)
+
+    out, t_summary = run_snakemake(workflow_dir, "--summary", runner=runner)
+    if out.returncode == 0:
+        rows, error = parse_summary(out.stdout), None
+    else:
+        rows, error = None, out.stderr[-800:]
+
+    by_rule = {r: Rule(r) for r in rules}
+    for row in rows or []:
+        if row["rule"] in by_rule:
+            by_rule[row["rule"]].outputs.append(row)
+    for r, lv in levels(rules, edges).items():
+        by_rule[r].level = lv
+    return {"rules": by_rule, "edges": edges, "summary_error": error,
+            "timings": {"rulegraph": t_graph, "summary": t_summary},
+            "workflow_dir": Path(workflow_dir)}
