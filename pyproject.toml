@@ -28,6 +28,11 @@ dependencies = [
     "htmltools>=0.5.0",
 ]
 
+# Only for tests/browser_check.py (the browser checks); the board itself
+# and the unit/integration tests need nothing beyond the dependencies above.
+[project.optional-dependencies]
+test = ["playwright>=1.40"]
+
 [project.scripts]
 snakeboard = "snakeboard.__main__:main"
 

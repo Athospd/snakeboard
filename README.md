@@ -107,9 +107,12 @@ python -m unittest discover -s tests -v
 ```
 
 Tests are stdlib `unittest` (they also run under pytest). The graph/event
-folding and the plugin are unit-tested against canned Snakemake output;
-the browser checks from the spike (drawing, clicks, live run, error,
-preview, changed param, Stop) are not yet ported — see `CHANGELOG.md`.
+folding and the plugin are unit-tested against canned Snakemake output,
+`tests/test_integration_logger.py` runs a real tiny workflow through the
+installed plugin, and `tests/browser_check.py` drives the board in
+Chromium (drawing, clicks, live run, error, preview, changed param,
+Stop) — for that one: `pip install ".[test]"`, `python -m playwright
+install chromium`, then `python tests/browser_check.py`. CI runs all of it.
 What remains for a full port, step by step, is in
 [`docs/PORTING_PLAN.md`](docs/PORTING_PLAN.md).
 

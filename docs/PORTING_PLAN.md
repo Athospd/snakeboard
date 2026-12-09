@@ -78,6 +78,10 @@ touches the live-run path they cover.
 *Done when:* the checks run headless in CI (or documented why not) and
 fail loudly on a broken event shape.
 
+*Status: done — `tests/browser_check.py` (both spike scenarios as
+assertions, self-managed servers on temp workflow copies) and
+`tests/test_integration_logger.py`; CI runs both.*
+
 ### Step 2 — In-process DAG API instead of spawning the CLI
 
 `--rulegraph` + `--summary` cost 1.5–3 s each per refresh, and minutes

@@ -1,0 +1,320 @@
+"""Browser checks: the spike's Playwright evidence, as assertions.
+
+Each scenario starts a real board server on a free port, pointed at a
+throwaway copy of the example workflow, and drives Chromium through:
+
+  A. draw (6 rules) -> focus by click -> Run all (live running state,
+     branch counts) -> failed rule errored with exception + log in the
+     problem pane -> CSV preview -> param edit -> Refresh shows
+     "params changed" on the rule and outdated downstream
+  B. Run all -> Stop mid-run (nodes settle, nothing left running) ->
+     Run all again (the lock was freed, the run completes)
+
+Run it from a checkout (Playwright + a Chromium build are the only
+extras; CI installs them):
+
+    pip install ".[test]"
+    python -m playwright install chromium        # once, locally
+    python tests/browser_check.py [--shots DIR]
+
+A failure exits nonzero with the widget's statuses at that moment.
+"""
+import argparse
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples" / "workflow"
+T0 = time.time()
+
+
+def say(*a):
+    print(f"{time.time() - T0:6.1f}", *a, flush=True)
+
+
+def node(i):
+    return f".react-flow__node[data-id='{i}']"
+
+
+def statuses(page):
+    return page.evaluate(
+        "Object.fromEntries(Array.from(document.querySelectorAll('.react-flow__node'))"
+        ".map(n => [n.dataset.id, (n.className.match(/react-flow__node-(\\w+)/)||[])[1]]))")
+
+
+def wait_for(page, expr, what, timeout=60):
+    try:
+        page.wait_for_function(expr, timeout=timeout * 1000)
+    except Exception:
+        raise AssertionError(
+            f"{what}\n  timed out after {timeout}s\n  statuses: {statuses(page)}\n"
+            f"  expr: {expr}")
+
+
+def check(cond, what, page=None):
+    if not cond:
+        extra = f"\n  statuses: {statuses(page)}" if page is not None else ""
+        raise AssertionError(f"{what}{extra}")
+
+
+def fresh_workflow(dest: Path) -> Path:
+    shutil.copytree(
+        EXAMPLE, dest,
+        ignore=shutil.ignore_patterns(
+            ".snakemake", ".snakeboard", "raw", "count", "slow", "logs",
+            "summary.txt", "table.csv", "forecast.txt"))
+    return dest
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class BoardServer:
+    """`python -m snakeboard` on a temp workflow, from this checkout."""
+
+    def __init__(self, workflow: Path, log_path: Path):
+        self.port = free_port()
+        self.url = f"http://127.0.0.1:{self.port}"
+        env = dict(os.environ)
+        src = str(ROOT / "src")
+        env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        self._log = open(log_path, "ab")
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "snakeboard", "--workflow", str(workflow),
+             "--port", str(self.port)],
+            cwd=str(ROOT), env=env, stdout=self._log, stderr=subprocess.STDOUT)
+
+    def wait_ready(self, timeout=90):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self.process.poll() is not None:
+                raise AssertionError(f"board exited early (rc={self.process.returncode})")
+            try:
+                with urllib.request.urlopen(self.url + "/", timeout=5) as r:
+                    if r.status == 200:
+                        return
+            except (urllib.error.URLError, OSError):
+                time.sleep(0.5)
+        raise AssertionError("board did not come up within "
+                             f"{timeout}s at {self.url}")
+
+    def stop(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=15)
+        self._log.close()
+
+
+def new_page(browser, shots: Path | None):
+    page = browser.new_context(viewport={"width": 1440, "height": 800}).new_page()
+    page.console_errors = []
+    page.page_errors = []
+    page.on("console", lambda m: page.console_errors.append(m.text)
+            if m.type == "error" and "favicon" not in m.text else None)
+    page.on("pageerror", lambda e: page.page_errors.append(str(e)))
+    page.goto_shots = shots
+    return page
+
+
+def shot(page, name):
+    if getattr(page, "goto_shots", None):
+        page.goto_shots.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(page.goto_shots / name))
+
+
+def open_board(browser, server: BoardServer, shots):
+    page = new_page(browser, shots)
+    page.goto(server.url)
+    page.wait_for_load_state("networkidle")
+    wait_for(page, "document.querySelectorAll('.react-flow__node').length === 6",
+             "the widget draws the 6 rules", timeout=30)
+    return page
+
+
+def dblclick_until(page, node_id, needle, what, timeout=45):
+    """Double-click a node until the preview pane shows `needle`.
+
+    A double-click that lands while the widget redraws at the end of a
+    run can be lost with the old DOM, so retry until the pane answers
+    (a user would simply double-click again).
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        page.dblclick(node(node_id))
+        try:
+            page.wait_for_function(
+                f"document.getElementById('preview') && "
+                f"document.getElementById('preview').innerText.includes({needle!r})",
+                timeout=8000)
+            return page.inner_text("#preview")
+        except Exception:
+            continue
+    raise AssertionError(
+        f"{what}: preview never showed {needle!r}\n  statuses: {statuses(page)}\n"
+        f"  preview now: {page.inner_text('#preview')[:300]!r}")
+
+
+def check_console_clean(page, scenario):
+    check(not page.page_errors, f"{scenario}: page errors: {page.page_errors}", page)
+    check(not page.console_errors, f"{scenario}: console errors: {page.console_errors}", page)
+
+
+def scenario_a(browser, shots):
+    say("A. draw / focus / run / error / preview / param change")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = fresh_workflow(Path(td) / "workflow")
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+            say("  6 rules drawn:", statuses(page))
+            shot(page, "a1-initial.png")
+
+            page.click(node("count"))
+            wait_for(page, "document.getElementById('info').innerText.includes('focused:') "
+                           "&& document.getElementById('info').innerText.includes('count')",
+                     "clicking count focuses it (server hears the widget input)", timeout=15)
+            say("  focused node reaches the server")
+
+            page.click("#run_all")
+            wait_for(page, "!!document.querySelector('.react-flow__node-running')",
+                     "a running rule shows live", timeout=60)
+            seen = set()
+            deadline = time.time() + 180
+            while time.time() < deadline:
+                seen.update(page.evaluate(
+                    "Array.from(document.querySelectorAll('.branch-progress')).map(e => e.innerText)"))
+                if "3/3" in seen:
+                    break
+                page.wait_for_timeout(500)
+            check("3/3" in seen, f"branch counts reach 3/3 (saw {sorted(seen)})", page)
+            say("  branch counts seen:", sorted(seen))
+            shot(page, "a2-running.png")
+
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "forecast is errored after the run", timeout=180)
+            page.wait_for_timeout(3000)  # end-of-run redraw settles statuses
+            say("  after the run:", statuses(page))
+
+            wait_for(page, "document.getElementById('info').innerText.includes('run going: False')",
+                     "the run has ended (board settled)", timeout=60)
+            preview = dblclick_until(page, "forecast", "wind",
+                                     "problem pane shows the exception and its log")
+            say("  problem pane: exception + log shown")
+            shot(page, "a3-errored.png")
+
+            preview = dblclick_until(page, "table", "sample", "table.csv previewed as a table")
+            check("table.csv" in preview and "count" in preview,
+                  f"table.csv previewed as a table, got: {preview[:300]!r}", page)
+            say("  table.csv previewed")
+            shot(page, "a4-preview.png")
+
+            snakefile = wf / "Snakefile"
+            snakefile.write_text(
+                snakefile.read_text(encoding="utf-8").replace("factor=2", "factor=3"),
+                encoding="utf-8")
+            page.click("#refresh")
+            # the node shows the outdated colour; the reason's words are
+            # in its preview (asserted just below), not in the node text
+            wait_for(page, f"document.querySelector(\"{node('count')}\")"
+                           ".classList.contains('react-flow__node-outdated')",
+                     "count goes outdated after factor 2 -> 3", timeout=90)
+            st = statuses(page)
+            for downstream in ("slow", "table", "summary"):
+                check(st.get(downstream) == "outdated",
+                      f"{downstream} outdated downstream of count, got {st}", page)
+            preview = dblclick_until(page, "count", "params changed",
+                                     "count's preview names the reason")
+            say("  param change: count outdated (params changed), downstream outdated")
+            shot(page, "a5-params-changed.png")
+
+            check_console_clean(page, "A")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("A. PASS")
+
+
+def scenario_b(browser, shots):
+    say("B. stop mid-run, then run again (lock freed)")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = fresh_workflow(Path(td) / "workflow")
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+
+            page.click("#run_all")
+            wait_for(page, f"document.querySelector(\"{node('slow')}\")"
+                           ".classList.contains('react-flow__node-running')",
+                     "slow shows running", timeout=90)
+            page.click("#stop")
+            wait_for(page, "document.getElementById('info').innerText.includes('run going: False')",
+                     "Stop ends the run", timeout=30)
+            wait_for(page, "!document.querySelector('.react-flow__node-running')",
+                     "no node is left running after Stop", timeout=60)
+            st = statuses(page)
+            check(st.get("slow") == "outdated",
+                  f"slow settles to outdated after Stop, got {st}", page)
+            check("running" not in st.values(), f"nothing running after Stop, got {st}", page)
+            say("  stopped settles:", st)
+            shot(page, "b1-stopped.png")
+
+            page.click("#run_all")
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "a second Run all completes (lock freed)", timeout=180)
+            page.wait_for_timeout(3000)
+            say("  after the second run:", statuses(page))
+            shot(page, "b2-lock-freed.png")
+
+            check_console_clean(page, "B")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("B. PASS")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--shots", default=None, help="folder for step screenshots")
+    args = ap.parse_args(argv)
+    shots = Path(args.shots) if args.shots else None
+
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            scenario_a(browser, shots)
+            scenario_b(browser, shots)
+        finally:
+            browser.close()
+    say("ALL BROWSER CHECKS PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

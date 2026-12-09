@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Step 1 of `docs/PORTING_PLAN.md`: the safety net. The spike's browser
+  checks are ported as assertions in `tests/browser_check.py` (draw,
+  focus, live run and branch counts, errored + problem pane, CSV
+  preview, param change, Stop then rerun), and
+  `tests/test_integration_logger.py` runs a real tiny workflow with
+  `--logger snakeboard` and asserts the events the board folds. CI
+  runs both (new `browser` job; Playwright is the `test` extra).
+
 ## [0.1.0] - 2026-12-09
 
 Initial scaffold, promoted from the 2026-11-22 spike (findings in the R
