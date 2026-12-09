@@ -39,6 +39,13 @@
   the combination silently runs zero jobs (verified). Invalidate
   deletes the rule's outputs and metadata records. The problem pane
   shows the rerun command and shell command.
+- Step 5 of `docs/PORTING_PLAN.md`: previews by file type, in the new
+  `snakeboard/previews.py`. Tables parse with the `csv` module
+  (quoted commas/quotes survive; cells render escaped, capped at
+  100 rows × 20 cols with an honest note), JSON pretty-prints, text
+  is capped with its true total always stated, images embed as data
+  URIs under 2 MB, HTML renders in a `sandbox=""` iframe, and binary
+  files say so. Browser scenario C asserts each type end to end.
 
 ## [0.1.0] - 2026-12-09
 

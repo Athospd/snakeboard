@@ -184,6 +184,18 @@ suffix/media type, in the spirit of the R board's preview methods:
 *Done when:* each example output type previews correctly, including a
 CSV with quoted commas and a CSV larger than the cap.
 
+*Status: done — `snakeboard/previews.py` classifies outputs (table,
+html, json, image, text, binary by sniffing) and reads them capped
+but honestly (every truncation carries its true total). Tables parse
+with the `csv` module and render escaped, capped at 100 rows × 20
+columns with a "Showing N of M rows" note; JSON is pretty-printed;
+images embed as data URIs under 2 MB; HTML renders in a
+`sandbox=""` iframe (Chromium's blocked-script console message is
+the proof, and the browser check filters exactly that line).
+Parquet stays deferred behind an optional dependency, as planned.
+Browser scenario C (purpose-built workflow) asserts each type,
+including quoted-comma cells and the truncation note's true size.*
+
 ### Step 6 — Recorder v1: errors survive a restart
 
 Between runs the board currently forgets failures (Snakemake keeps no

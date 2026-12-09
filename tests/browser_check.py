@@ -124,8 +124,11 @@ def new_page(browser, shots: Path | None):
     page = browser.new_context(viewport={"width": 1440, "height": 800}).new_page()
     page.console_errors = []
     page.page_errors = []
+    # "Blocked script execution in 'about:srcdoc'..." is Chromium
+    # reporting the sandbox doing its job on the HTML preview; expected.
     page.on("console", lambda m: page.console_errors.append(m.text)
-            if m.type == "error" and "favicon" not in m.text else None)
+            if m.type == "error" and "favicon" not in m.text
+            and "Blocked script execution in 'about:srcdoc'" not in m.text else None)
     page.on("pageerror", lambda e: page.page_errors.append(str(e)))
     page.goto_shots = shots
     return page
@@ -137,12 +140,12 @@ def shot(page, name):
         page.screenshot(path=str(page.goto_shots / name))
 
 
-def open_board(browser, server: BoardServer, shots):
+def open_board(browser, server: BoardServer, shots, n_rules=6):
     page = new_page(browser, shots)
     page.goto(server.url)
     page.wait_for_load_state("networkidle")
-    wait_for(page, "document.querySelectorAll('.react-flow__node').length === 6",
-             "the widget draws the 6 rules", timeout=30)
+    wait_for(page, f"document.querySelectorAll('.react-flow__node').length === {n_rules}",
+             f"the widget draws the {n_rules} rules", timeout=30)
     return page
 
 
@@ -352,6 +355,115 @@ def scenario_b(browser, shots):
     say("B. PASS")
 
 
+C_SNAKEFILE = '''\
+rule all:
+    input:
+        "plot.png",
+        "page.html",
+        "data.json",
+        "big.txt",
+        "quoted.csv",
+
+
+rule plot:
+    output:
+        "plot.png",
+    run:
+        import base64
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
+        open(output[0], "wb").write(png)
+
+
+rule page:
+    output:
+        "page.html",
+    run:
+        open(output[0], "w").write(
+            "<html><body><h1>hi</h1><script>window.x = 1</script></body></html>")
+
+
+rule data:
+    output:
+        "data.json",
+    run:
+        import json
+        open(output[0], "w").write(json.dumps({"a": 1, "b": [1, 2]}))
+
+
+rule big:
+    output:
+        "big.txt",
+    run:
+        open(output[0], "w").write("x" * 9000 + "END")
+
+
+rule quoted:
+    output:
+        "quoted.csv",
+    run:
+        open(output[0], "w", newline="").write(
+            'name,note\\n"a,b","he said ""hi"""\\n')
+'''
+
+
+def scenario_c(browser, shots):
+    say("C. previews by file type (image / html / json / big text / quoted csv)")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = Path(td) / "workflow"
+        wf.mkdir()
+        (wf / "Snakefile").write_text(C_SNAKEFILE, encoding="utf-8")
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots, n_rules=5)
+            page.click("#run_all")
+            wait_for(page, "document.querySelectorAll('.react-flow__node-uptodate').length === 5",
+                     "all five rules built", timeout=120)
+            say("  built:", statuses(page))
+
+            page.dblclick(node("plot"))
+            wait_for(page, "!!document.querySelector('#preview img[src^=\"data:image/png\"]')",
+                     "plot.png previews as an image", timeout=20)
+            say("  plot.png shown as an image")
+
+            page.dblclick(node("page"))
+            wait_for(page, "!!document.querySelector('#preview iframe')",
+                     "page.html previews in an iframe", timeout=20)
+            sandbox = page.evaluate("document.querySelector('#preview iframe').getAttribute('sandbox')")
+            check(sandbox == "",
+                  f"the iframe is sandboxed (sandbox attribute present, got {sandbox!r})", page)
+            srcdoc = page.evaluate("document.querySelector('#preview iframe').getAttribute('srcdoc')")
+            check("<h1>hi</h1>" in (srcdoc or ""), "the html content is in the iframe", page)
+            say("  page.html sandboxed in an iframe")
+
+            preview = dblclick_until(page, "data", '"a": 1', "data.json pretty-printed")
+            say("  data.json shown pretty-printed")
+
+            preview = dblclick_until(page, "big", "(truncated)", "big.txt capped, with a note")
+            check("9003" in preview and "END" not in preview,
+                  f"big.txt note reports the true size and hides the tail, got: {preview[:200]!r}",
+                  page)
+            say("  big.txt truncated with an honest note")
+
+            page.dblclick(node("quoted"))
+            wait_for(page, "Array.from(document.querySelectorAll('#preview td'))"
+                           ".some(e => e.innerText === 'a,b')"
+                           " && Array.from(document.querySelectorAll('#preview td'))"
+                           ".some(e => e.innerText === 'he said \"hi\"')",
+                     "quoted.csv cells keep commas and quotes together", timeout=20)
+            say("  quoted.csv cells intact")
+
+            check_console_clean(page, "C")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("C. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -365,6 +477,7 @@ def main(argv=None):
         try:
             scenario_a(browser, shots)
             scenario_b(browser, shots)
+            scenario_c(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")

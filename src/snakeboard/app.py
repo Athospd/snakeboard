@@ -10,6 +10,7 @@ R board ships. Its markup is what R's `reactR::createReactShinyInput()`
 writes, and it talks to this server through the same messages the R
 board uses; see `docs/FRONTEND_CONTRACT.md`.
 """
+import html
 import json
 import os
 import subprocess
@@ -20,6 +21,7 @@ from shiny import App, reactive, render, ui
 
 from . import events as board_events
 from . import graph
+from . import previews
 
 HERE = Path(__file__).resolve().parent
 WWW = HERE / "www"
@@ -195,6 +197,52 @@ def _metadata_lines(output_row):
     elif md.get("code"):
         lines += [ui.h6("Code"), ui.pre(str(md["code"]).strip()[:1000])]
     return lines
+
+
+def _table_parts(path):
+    tab = previews.read_table(path)
+    if not tab["header"] and not tab["rows"]:
+        return [ui.p("(empty file)")]
+    def row(cells, tag):
+        return "<tr>" + "".join(
+            f"<{tag}>{html.escape(str(c))}</{tag}>" for c in cells) + "</tr>"
+
+    parts_html = ("<table class='table table-sm'><thead>"
+                  + row(tab["header"], "th") + "</thead><tbody>"
+                  + "".join(row(r, "td") for r in tab["rows"]) + "</tbody></table>")
+    parts = [ui.HTML(parts_html)]
+    if tab["truncated"]:
+        parts.append(ui.p(
+            f"Showing {len(tab['rows'])} of {tab['total_rows']} rows (truncated)."))
+    return parts
+
+
+def _value_parts(path):
+    """The preview body for one existing output file, by kind."""
+    kind = previews.classify(path)
+    if kind == "table":
+        return _table_parts(path)
+    if kind == "image":
+        uri = previews.image_data_uri(path)
+        if uri is None:
+            return [ui.p(f"Image too large to preview ({path.stat().st_size} bytes).")]
+        return [ui.img(src=uri, style="max-width: 100%;")]
+    if kind == "html":
+        shown, total, truncated = previews.read_html(path)
+        parts = [ui.HTML(
+            '<iframe sandbox="" style="width:100%;height:300px;border:1px solid #ddd;" '
+            f'srcdoc="{html.escape(shown, quote=True)}"></iframe>')]
+        if truncated:
+            parts.append(ui.p(previews.text_note(len(shown), total, "bytes")))
+        return parts
+    if kind == "binary":
+        return [ui.p(f"Binary file ({path.stat().st_size} bytes) — "
+                      "open it in its own viewer.")]
+    shown, total, truncated = previews.read_text_preview(path)
+    parts = [ui.pre(shown)]
+    if truncated:
+        parts.append(ui.p(previews.text_note(len(shown), total)))
+    return parts
 
 
 def _read_lines(paths, workflow_dir):
@@ -446,16 +494,8 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                 parts += _metadata_lines(o)
                 if not path.exists():
                     parts.append(ui.p("not built"))
-                elif path.suffix == ".csv":
-                    rows = [r.split(",") for r in
-                            path.read_text(encoding="utf-8", errors="replace").splitlines()]
-                    parts.append(ui.HTML(
-                        "<table class='table table-sm'>" + "".join(
-                            "<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>"
-                            for r in rows) + "</table>"))
                 else:
-                    parts.append(ui.pre(
-                        path.read_text(encoding="utf-8", errors="replace")[:2000]))
+                    parts += _value_parts(path)
             return ui.div(*parts)
 
     return App(app_ui, server)
