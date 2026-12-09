@@ -21,6 +21,10 @@ def main(argv=None):
                              "(default: <workflow>/.snakeboard/events.jsonl)")
     parser.add_argument("--cores", type=int, default=2,
                         help="cores to run the workflow with (default: 2)")
+    parser.add_argument("--via-cli", action="store_true",
+                        help="read the graph and summary through CLI "
+                             "subprocesses instead of the in-process API "
+                             "(fallback if the API moves in a new Snakemake)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765,
                         help="port to serve on (default: 8765)")
@@ -29,7 +33,7 @@ def main(argv=None):
     from .app import create_app
 
     app = create_app(workflow_dir=args.workflow, events_path=args.events,
-                     cores=args.cores)
+                     cores=args.cores, via_api=not args.via_cli)
     app.run(host=args.host, port=args.port)
 
 

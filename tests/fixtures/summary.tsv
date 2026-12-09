@@ -1,0 +1,13 @@
+output_file	date	rule	log-file(s)	status	plan
+summary.txt	-	summary	-	missing	update pending
+slow/a.txt	-	slow	-	missing	update pending
+count/a.txt	-	count	-	missing	update pending
+raw/a.txt	-	raw	-	missing	update pending
+slow/b.txt	-	slow	-	missing	update pending
+count/b.txt	-	count	-	missing	update pending
+raw/b.txt	-	raw	-	missing	update pending
+slow/c.txt	-	slow	-	missing	update pending
+count/c.txt	-	count	-	missing	update pending
+raw/c.txt	-	raw	-	missing	update pending
+table.csv	-	table	-	missing	update pending
+forecast.txt	-	forecast	-	missing	update pending

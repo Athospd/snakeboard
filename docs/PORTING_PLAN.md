@@ -99,6 +99,17 @@ on large workflows. The poller should call `snakemake.api.DAGApi`.
 *Done when:* a refresh on the example workflow is well under 1 s, and
 the wrapper's tests pass against recorded API results.
 
+*Status: done — `snakeboard/dagapi.py` is the confined wrapper (the
+CLI remains behind `--via-cli`); measured on the example workflow:
+CLI rulegraph 1.44 s + summary 1.42 s per refresh vs in-process
+rule graph ~0.01–0.02 s + summary ~0.006 s capture (first call in a
+fresh process ~1.0 s total, almost all of it Snakemake's import;
+~0.03 s thereafter). Recorded fixtures in `tests/fixtures/` pin the
+9.27.2 output formats. One wrinkle the browser check caught:
+Snakemake will not run inside Shiny's event loop
+(`NestedCoroutineError`), so fetches from async code hop to a
+dedicated worker thread inside the wrapper.*
+
 ### Step 3 — Specific reasons and per-output metadata
 
 `--summary` says "params changed"; the dry run says "before: 2 now: 3"

@@ -163,12 +163,12 @@ def _read_lines(paths, workflow_dir):
 
 
 # ---- The app --------------------------------------------------------------------------------
-def create_app(workflow_dir=None, events_path=None, cores=2):
+def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
     workflow_dir = Path(workflow_dir) if workflow_dir is not None else default_workflow()
     events_path = (Path(events_path) if events_path is not None
                    else default_events_path(workflow_dir))
     runner = Runner(workflow_dir, events_path, cores=cores)
-    initial = graph.board_state(workflow_dir)
+    initial = graph.board_state(workflow_dir, use_api=via_api)
 
     app_ui = ui.page_sidebar(
         ui.sidebar(
@@ -207,7 +207,7 @@ def create_app(workflow_dir=None, events_path=None, cores=2):
             await session.send_custom_message("targetsboard:status", msg)
 
         async def redraw():
-            s = graph.board_state(workflow_dir)
+            s = graph.board_state(workflow_dir, use_api=via_api)
             state.set(s)
             # Not async in Shiny for Python (send_custom_message is).
             session.send_input_message(

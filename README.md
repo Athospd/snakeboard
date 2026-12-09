@@ -62,9 +62,11 @@ everything downstream of it.
 
 Three pieces, mirroring the spike:
 
-- **Poller** (`snakeboard/graph.py`): rules, edges, levels, per-output
-  statuses and reasons, from `snakemake --rulegraph` and `--summary` —
-  read without running the workflow.
+- **Poller** (`snakeboard/graph.py`, reading through
+  `snakeboard/dagapi.py`): rules, edges, levels, per-output statuses
+  and reasons, from the in-process `snakemake.api` — read without
+  running the workflow. The CLI (`--rulegraph`/`--summary` subprocesses)
+  remains as a fallback behind `--via-cli`.
 - **Logger plugin** (`snakemake_logger_plugin_snakeboard`): ships with
   this distribution as a top-level package, so Snakemake finds it and
   `--logger snakeboard` turns it on. Each job event becomes one JSON
@@ -89,9 +91,10 @@ including the vendored bundle's provenance. Refreshing the bundle is
 
 Inherited from the spike, deliberately:
 
-- **Speed.** `--rulegraph` and `--summary` are fresh Snakemake processes
-  (~4 s a refresh on a 13-job workflow). The in-process `snakemake.api`
-  (`DAGApi`) is the next step.
+- **First refresh.** Importing Snakemake in-process costs ~1 s once;
+  after that a refresh on a small workflow is ~0.1 s (measured against
+  ~3 s for the CLI path). A DAG that takes minutes to build still
+  takes minutes — now on a worker thread, not a subprocess.
 - **Coarse reasons.** `--summary` says "params changed", not "before: 2,
   now: 3" (the dry run says that; parsing it is future work).
 - **Errors don't survive a restart.** Snakemake keeps no failure record;

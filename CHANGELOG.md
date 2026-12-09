@@ -14,6 +14,13 @@
   in threads, so it saw them). The runner now captures Snakemake's
   console to `.snakeboard/console.log`, and the problem pane shows
   its tail under "Console".
+- Step 2 of `docs/PORTING_PLAN.md`: the poller reads the rule graph
+  and summary in-process through `snakeboard/dagapi.py` (the one
+  confined wrapper around `snakemake.api`), replacing the CLI
+  subprocesses (~3.5 s → ~0.15 s per refresh on the example workflow,
+  measured). `--via-cli` keeps the old path as a fallback. Because
+  Snakemake refuses to run inside Shiny's already-running event loop,
+  fetches made from async code hop to a dedicated worker thread.
 
 ## [0.1.0] - 2026-12-09
 

@@ -5,9 +5,11 @@ A node is a rule, the way a pattern is one target on the board: its jobs
 ``snakemake --summary``, which says per output file whether it is up to
 date and, if not, why.
 
-Both are read from the CLI for now. That costs 1.5-3 s per call, so a
-refresh takes about 4 s on a small workflow; calling ``snakemake.api``
-in-process is the known next step (see the README's limits).
+Both are read in-process through `snakeboard.dagapi` (the one confined
+wrapper around `snakemake.api`), which brings a refresh on a small
+workflow from ~3.5 s of CLI spawning to ~0.15 s. The CLI path remains
+as a fallback (`board_state(..., use_api=False)`, the board's
+`--via-cli` flag) and as the injectable seam the unit tests use.
 """
 import csv
 import io
@@ -93,8 +95,32 @@ def levels(rules, edges):
     return level
 
 
-def board_state(workflow_dir, runner=None):
-    """Everything the board draws: rules (with outputs and reasons), edges, timings."""
+def _assemble(workflow_dir, rules, edges, rows, error, timings):
+    by_rule = {r: Rule(r) for r in rules}
+    for row in rows or []:
+        if row["rule"] in by_rule:
+            by_rule[row["rule"]].outputs.append(row)
+    for r, lv in levels(rules, edges).items():
+        by_rule[r].level = lv
+    return {"rules": by_rule, "edges": edges, "summary_error": error,
+            "timings": timings, "workflow_dir": Path(workflow_dir)}
+
+
+def board_state(workflow_dir, runner=None, use_api=True):
+    """Everything the board draws: rules (with outputs and reasons), edges, timings.
+
+    In-process via `snakeboard.dagapi` by default; `use_api=False` (or an
+    injected `runner`) reads through CLI subprocesses instead — the
+    fallback for when the internal API moves under us.
+    """
+    if runner is None and use_api:
+        from . import dagapi
+
+        dot, summary_text, error, timings = dagapi.fetch(workflow_dir)
+        rules, edges = parse_rulegraph(dot)
+        rows = parse_summary(summary_text) if summary_text else None
+        return _assemble(workflow_dir, rules, edges, rows, error, timings)
+
     out, t_graph = run_snakemake(workflow_dir, "--rulegraph", runner=runner)
     if out.returncode != 0:
         raise RuntimeError(out.stderr[-500:])
@@ -106,12 +132,5 @@ def board_state(workflow_dir, runner=None):
     else:
         rows, error = None, out.stderr[-800:]
 
-    by_rule = {r: Rule(r) for r in rules}
-    for row in rows or []:
-        if row["rule"] in by_rule:
-            by_rule[row["rule"]].outputs.append(row)
-    for r, lv in levels(rules, edges).items():
-        by_rule[r].level = lv
-    return {"rules": by_rule, "edges": edges, "summary_error": error,
-            "timings": {"rulegraph": t_graph, "summary": t_summary},
-            "workflow_dir": Path(workflow_dir)}
+    return _assemble(workflow_dir, rules, edges, rows, error,
+                     {"rulegraph": t_graph, "summary": t_summary})

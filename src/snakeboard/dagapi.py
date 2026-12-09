@@ -1,0 +1,138 @@
+"""The in-process Snakemake API, behind one small wrapper.
+
+This module is the only place that touches `snakemake.api` internals.
+That confinement is deliberate (the lesson of ADR 0002 in the R board's
+repository): the DAG API is not a stable public interface, its classes
+and settings move between Snakemake versions, and when they do, this
+file — tested against recorded fixture output in `tests/fixtures/` —
+is where the breakage is fixed, not scattered through the board.
+
+What the board needs from a refresh is two printed artifacts, captured
+and handed to `graph.parse_rulegraph` / `graph.parse_summary`:
+
+- the rule graph as DOT (`DAGSettings(print_dag_as="dot")` is required;
+  without it `rule_dot()` returns None and the print is literally
+  "None" — the wrapper treats that as an error, loudly)
+- the summary table, same TSV the CLI prints
+
+Execution is not done here: runs still go through the `Runner`
+subprocess, so a workflow's jobs (and their failures) behave exactly
+as they do from the command line. Only reading state is in-process,
+which took a refresh on the example workflow from ~3.5 s of CLI
+spawning to ~0.15 s after import.
+
+Failures: a rule-graph failure raises RuntimeError (mirroring the CLI
+path in `graph.board_state`); a summary failure is isolated and
+returned as `summary_error`, again mirroring the CLI. The process
+working directory is restored whatever happens — the API changes it
+to the workflow's, and a board server must not drift.
+"""
+import asyncio
+import concurrent.futures
+import contextlib
+import io
+import os
+import time
+from pathlib import Path
+
+_EXECUTOR = None
+
+
+def _executor():
+    """One worker thread for fetches made from a running event loop.
+
+    Snakemake refuses to run inside an already-running loop (its
+    NestedCoroutineError says to spawn a separate process instead);
+    a board server is exactly such a host. One worker also serializes
+    fetches, which matters because the API moves the process working
+    directory and reconfigures the global Snakemake logger.
+    """
+    global _EXECUTOR
+    if _EXECUTOR is None:
+        _EXECUTOR = concurrent.futures.ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="snakeboard-dagapi")
+    return _EXECUTOR
+
+
+def _default_make_api():
+    from snakemake.api import SnakemakeApi
+    from snakemake.settings.types import DAGSettings, ResourceSettings
+
+    return (SnakemakeApi(), ResourceSettings(cores=1),
+            DAGSettings(print_dag_as="dot"), DAGSettings())
+
+
+def _capture(fn):
+    buf = io.StringIO()
+    t0 = time.perf_counter()
+    with contextlib.redirect_stdout(buf):
+        fn()
+    return buf.getvalue(), time.perf_counter() - t0
+
+
+def _snakefile_for(workflow_dir: Path) -> Path:
+    if workflow_dir.is_file():
+        return workflow_dir
+    for name in ("Snakefile", "snakefile"):
+        candidate = workflow_dir / name
+        if candidate.exists():
+            return candidate
+    return workflow_dir / "Snakefile"  # the API raises a clear error for it
+
+
+def fetch(workflow_dir, make_api=None):
+    """(rulegraph_dot, summary_tsv_or_None, summary_error_or_None, timings).
+
+    `make_api()` returns (api, resource_settings, dag_dot_settings,
+    dag_plain_settings); injectable for tests. Raises RuntimeError if
+    the rule graph cannot be produced. Safe to call from a running
+    event loop (see `_executor`).
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return _fetch_sync(workflow_dir, make_api)
+    return _executor().submit(_fetch_sync, workflow_dir, make_api).result()
+
+
+def _fetch_sync(workflow_dir, make_api=None):
+    if make_api is None:
+        make_api = _default_make_api
+    workflow_dir = Path(workflow_dir).resolve()
+    workdir = workflow_dir if workflow_dir.is_dir() else workflow_dir.parent
+    snakefile = _snakefile_for(workflow_dir)
+    api, resource_settings, dag_dot_settings, dag_plain_settings = make_api()
+    timings = {}
+    before = os.getcwd()
+    try:
+        with api as a:
+            wf_api = a.workflow(resource_settings=resource_settings,
+                                snakefile=snakefile, workdir=workdir)
+            dag = wf_api.dag(dag_settings=dag_dot_settings)
+            dot, timings["rulegraph"] = _capture(dag.printrulegraph)
+            if not dot.strip() or dot.strip() == "None":
+                raise RuntimeError(
+                    "snakemake printrulegraph produced no DOT "
+                    f"(got {dot[:200]!r}); print_dag_as='dot' is required "
+                    "for rule_dot() in this Snakemake version")
+
+            dag = wf_api.dag(dag_settings=dag_plain_settings)
+            try:
+                summary, timings["summary"] = _capture(dag.summary)
+                summary_error = None
+            except Exception as e:
+                summary, summary_error = None, (str(e)[-800:] or repr(e))
+                timings.setdefault("summary", 0.0)
+    except RuntimeError:
+        raise
+    except Exception as e:
+        # construction and rule-graph failures alike: one error type for
+        # callers, mirroring graph.board_state's CLI path
+        raise RuntimeError(str(e)[-500:] or repr(e)) from e
+    finally:
+        if os.getcwd() != before:
+            try:
+                os.chdir(before)
+            except OSError:
+                pass
+    return dot, summary, summary_error, timings
