@@ -52,6 +52,15 @@
   sidebar lists recent runs, and on startup the last run's errors
   recolor the graph — a failed rule stays red with its log one
   double-click away across restarts. Browser scenario D proves it.
+- Step 8 of `docs/PORTING_PLAN.md`: scale and robustness. A file
+  poller (Snakefile + metadata signature, 2 s) refreshes the board on
+  external edits and mirrors console runs at summary granularity;
+  checkpoint jobs finishing mid-run trigger an immediate redraw so
+  discovered jobs appear live; `only_render_visible` turns on past
+  100 rules; runs accept passthrough arguments via
+  `--snakemake-arg`. The optional shareable HTML snapshot was
+  deferred: with several vendored script files it is not cheap, and
+  nothing has asked for it yet.
 - Step 7 of `docs/PORTING_PLAN.md`: job-level view. Pattern rules
   unfold into their wildcard jobs using the widget's existing
   unfold machinery (no widget change, no re-vendoring): per-job data

@@ -56,6 +56,30 @@ def default_workflow() -> Path:
     return example if (example / "Snakefile").exists() else Path.cwd()
 
 
+def board_file_key(workflow_dir):
+    """(Snakefile mtime, metadata signature): what the poller watches.
+
+    The metadata signature (directory mtime + entry count) changes when
+    outputs are built or invalidated — including by a run started in a
+    console, which the board then mirrors from the summary on its next
+    refresh. Content edits to existing records are not watched; the
+    Snakefile is the edit that matters.
+    """
+    def mtime_ns(p):
+        try:
+            return p.stat().st_mtime_ns
+        except OSError:
+            return None
+
+    wf = Path(workflow_dir)
+    meta_dir = wf / ".snakemake" / "metadata"
+    try:
+        meta_sig = (meta_dir.stat().st_mtime_ns, len(os.listdir(meta_dir)))
+    except OSError:
+        meta_sig = None
+    return (mtime_ns(wf / "Snakefile"), mtime_ns(wf / "snakefile"), meta_sig)
+
+
 def default_events_path(workflow_dir: Path) -> Path:
     env = os.environ.get("SNAKEBOARD_EVENTS")
     if env:
@@ -83,7 +107,8 @@ def configuration(state, statuses):
             "background_color": "#f0e5d7", "background_marks_color": "#2f223d",
             "options": {"color_mode": "light", "minimap": True, "controls": True,
                         "background": "dots", "edge_type": "default",
-                        "only_render_visible": False,
+                        # big graphs: render only what's in view
+                        "only_render_visible": len(state["rules"]) > 100,
                         "node_actions": [
                             act("run", "Run this rule"),
                             act("invalidate", "Invalidate this rule"),
@@ -126,15 +151,30 @@ class Runner:
     logger plugin attached. Stop kills the job tree and unlocks, so the
     next run starts cleanly."""
 
-    def __init__(self, workflow_dir, events_path, cores=2):
+    def __init__(self, workflow_dir, events_path, cores=2, extra_args=()):
         self.workflow_dir = Path(workflow_dir)
         self.events_path = Path(events_path)
         self.console_path = self.events_path.parent / "console.log"
         self.cores = cores
+        self.extra_args = tuple(extra_args)
         self.process = None
         self._console_file = None
         self.started_at = None
         self.stop_requested = False
+
+    def command(self, forcerun=None):
+        """The snakemake argv for a run (extra args verbatim, e.g.
+        --use-conda or an executor plugin's flags; overriding
+        --cores/--logger/--keep-going there is the user's choice)."""
+        args = [*graph.snakemake_cmd(), "--cores", str(self.cores),
+                "--keep-going", "--logger", "snakeboard", *self.extra_args]
+        if forcerun:
+            # No --until: provenance triggers are ignored for --until
+            # targets in Snakemake 9.27, which would make this a no-op
+            # (see graph.rerun_command).
+            rules = [forcerun] if isinstance(forcerun, str) else list(forcerun)
+            args += ["--forcerun", *rules]
+        return args
 
     @property
     def busy(self):
@@ -146,14 +186,7 @@ class Runner:
         self.events_path.parent.mkdir(parents=True, exist_ok=True)
         self.events_path.unlink(missing_ok=True)
         env = dict(os.environ, SNAKEBOARD_EVENTS=str(self.events_path))
-        args = [*graph.snakemake_cmd(), "--cores", str(self.cores),
-                "--keep-going", "--logger", "snakeboard"]
-        if forcerun:
-            # No --until: provenance triggers are ignored for --until
-            # targets in Snakemake 9.27, which would make this a no-op
-            # (see graph.rerun_command).
-            rules = [forcerun] if isinstance(forcerun, str) else list(forcerun)
-            args += ["--forcerun", *rules]
+        args = self.command(forcerun)
         # No -q: Snakemake applies quietness before logger handlers see
         # events, so -q would silence the plugin too.
         # The console is captured, not discarded: on POSIX, spawned
@@ -263,11 +296,12 @@ def _read_lines(paths, workflow_dir):
 
 
 # ---- The app --------------------------------------------------------------------------------
-def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
+def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
+               extra_args=()):
     workflow_dir = Path(workflow_dir) if workflow_dir is not None else default_workflow()
     events_path = (Path(events_path) if events_path is not None
                    else default_events_path(workflow_dir))
-    runner = Runner(workflow_dir, events_path, cores=cores)
+    runner = Runner(workflow_dir, events_path, cores=cores, extra_args=extra_args)
     initial = graph.board_state(workflow_dir, use_api=via_api)
     runs_path = events_path.parent / "runs.jsonl"
     initial_records = recorder.read_records(runs_path)
@@ -340,6 +374,33 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                          "configuration": configuration(
                              s, board_events.idle_statuses(s, errors()))})
 
+        checkpoint_seen = set()
+
+        @reactive.poll(lambda: board_file_key(workflow_dir), 2.0)
+        def board_files():
+            return board_file_key(workflow_dir)
+
+        board_key = reactive.value(None)
+
+        @reactive.effect
+        async def _follow_files():
+            # external edits and console runs: refresh when the
+            # Snakefile or the metadata directory moves, unless the
+            # board's own run is going (follow_run redraws at its end)
+            key = board_files()
+            if board_key() is None:
+                board_key.set(key)
+                return
+            if key == board_key():
+                return
+            board_key.set(key)
+            if runner.busy:
+                return
+            try:
+                await redraw()
+            except Exception:
+                pass  # mid-edit (e.g. a half-written Snakefile): keep the last good graph
+
         @reactive.effect
         async def follow_run():
             events, busy = ticks()
@@ -357,9 +418,23 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                     elif (name in per_rule
                           and per_rule[name]["done"] == per_rule[name]["total"]):
                         statuses[name] = ("uptodate", "")
-                await send_statuses(
-                    statuses,
-                    branches={k: v for k, v in per_rule.items() if v["total"] > 1})
+                branch_payload = {k: v for k, v in per_rule.items() if v["total"] > 1}
+                await send_statuses(statuses, branches=branch_payload)
+                if not was_busy():
+                    checkpoint_seen.clear()
+                checkpoint_keys = {
+                    (name, tuple(sorted((j.get("wildcards") or {}).items())))
+                    for name, r in s["rules"].items()
+                    for j in (r.jobs_info or {}).get("list", [])
+                    if j.get("checkpoint")}
+                finished = (board_events.checkpoint_done(events, checkpoint_keys)
+                            - checkpoint_seen)
+                if finished:
+                    # a checkpoint can change the DAG itself: redraw
+                    # mid-run so the new jobs appear, then recolor live
+                    checkpoint_seen.update(finished)
+                    await redraw()
+                    await send_statuses(statuses, branches=branch_payload)
             elif was_busy():  # the run just ended: record it, re-read --summary, keep its errors
                 errors.set(errs)
                 ended_at = datetime.now(timezone.utc).isoformat()

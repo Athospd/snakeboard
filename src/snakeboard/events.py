@@ -125,6 +125,25 @@ def job_statuses(events):
     return out
 
 
+def checkpoint_done(events, checkpoint_keys):
+    """{(rule, wildcards_key)} of checkpoint jobs finished in these events.
+
+    A checkpoint finishing mid-run can change the DAG itself (its
+    output decides downstream jobs), which is the board's cue to
+    redraw mid-run rather than at the end.
+    """
+    by_jobid, done = {}, set()
+    for e in events:
+        ev = e.get("event")
+        if ev == "job_info":
+            by_jobid[e["jobid"]] = (e["rule_name"], _wc_key(e.get("wildcards")))
+        elif ev == "job_finished":
+            key = by_jobid.get(e.get("job_id"))
+            if key in checkpoint_keys:
+                done.add(key)
+    return done
+
+
 def branch_list(rule, errors=None, live=None, cap=50):
     """The widget's unfold payload for one rule: (branches, more).
 

@@ -145,6 +145,8 @@ def _extract_jobs(wf_api):
                 "params": _normalize_params(getattr(job, "params", None)),
                 "log": [str(v) for v in getattr(job, "log", []) or []],
                 "shellcmd": str(job.shellcmd) if getattr(job, "shellcmd", None) else None,
+                "checkpoint": bool(getattr(job, "is_checkpoint", False)
+                                   or getattr(job.rule, "is_checkpoint", False)),
             }
             info["list"].append(entry)
             for key in ("inputs", "outputs", "log"):

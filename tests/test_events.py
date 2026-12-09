@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from snakeboard.events import (branch_list, console_tail, idle_statuses,
-                               job_statuses, node_type, run_progress)
+from snakeboard.events import (branch_list, checkpoint_done, console_tail,
+                               idle_statuses, job_statuses, node_type,
+                               run_progress)
 
 
 class RunProgress(unittest.TestCase):
@@ -153,6 +154,19 @@ class BranchList(unittest.TestCase):
         branches, more = branch_list(rule)
         self.assertEqual(len(branches), 50)
         self.assertEqual(more, 10)
+
+
+class CheckpointDone(unittest.TestCase):
+    def test_only_checkpoint_jobs_count(self):
+        events = [
+            {"event": "job_info", "jobid": 1, "rule_name": "gen", "wildcards": {}},
+            {"event": "job_info", "jobid": 2, "rule_name": "work", "wildcards": {"s": "a"}},
+            {"event": "job_finished", "job_id": 2},
+            {"event": "job_finished", "job_id": 1},
+        ]
+        keys = {("gen", ())}
+        self.assertEqual(checkpoint_done(events, keys), {("gen", ())})
+        self.assertEqual(checkpoint_done(events, set()), set())
 
 
 class ConsoleTail(unittest.TestCase):

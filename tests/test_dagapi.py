@@ -49,7 +49,7 @@ class FakeReason:
 
 class FakeJob:
     def __init__(self, rule_name, text, inputs=(), outputs=(), wildcards=None,
-                 params=None, log=(), shellcmd=None):
+                 params=None, log=(), shellcmd=None, checkpoint=False):
         self.rule = SimpleNamespace(name=rule_name)
         self.text = text
         self.input = list(inputs)
@@ -58,6 +58,7 @@ class FakeJob:
         self.params = params
         self.log = list(log)
         self.shellcmd = shellcmd
+        self.is_checkpoint = checkpoint
 
 
 class FakeDagObj:
@@ -99,7 +100,7 @@ class FakeApi:
                     wildcards={"s": "b"}, params={"factor": 3}),  # dupes dedupe
             FakeJob("slow", "Input files updated by another job: count/a.txt",
                     inputs=["count/a.txt"], outputs=["slow/a.txt"],
-                    wildcards={"s": "a"}),
+                    wildcards={"s": "a"}, checkpoint=True),
         ]
 
     def __enter__(self):
@@ -149,15 +150,17 @@ class FetchPlumbing(unittest.TestCase):
                 "log": [],
                 "params": {"factor": "3"},
                 "shellcmd": None,
-                "list": [
+                "list": [  # per-job entries, checkpoint flag included
+
                     {"wildcards": {"s": "a"}, "inputs": ["raw/a.txt"],
                      "outputs": ["count/a.txt"], "params": {"factor": "3"},
-                     "log": [], "shellcmd": None},
+                     "log": [], "shellcmd": None, "checkpoint": False},
                     {"wildcards": {"s": "b"}, "inputs": ["raw/b.txt"],
                      "outputs": ["count/b.txt"], "params": {"factor": "3"},
-                     "log": [], "shellcmd": None},
+                     "log": [], "shellcmd": None, "checkpoint": False},
                 ],
             })
+            self.assertTrue(jobs["slow"]["list"][0]["checkpoint"])
 
     def test_summary_failure_is_isolated(self):
         with tempfile.TemporaryDirectory() as td:

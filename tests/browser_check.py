@@ -271,7 +271,7 @@ def scenario_a(browser, shots):
             snakefile.write_text(
                 snakefile.read_text(encoding="utf-8").replace("factor=2", "factor=3"),
                 encoding="utf-8")
-            page.click("#refresh")
+            # no Refresh click: the file poller must pick the edit up
             # the node shows the outdated colour; the reason's words are
             # in its preview (asserted just below), not in the node text
             wait_for(page, f"document.querySelector(\"{node('count')}\")"
@@ -285,7 +285,9 @@ def scenario_a(browser, shots):
                                      "count's preview names the detailed reason")
             check("before: 2 now: 3" in preview,
                   f"count's preview names the detailed reason, got: {preview[:300]!r}", page)
-            say("  param change: count outdated (params changed), downstream outdated")
+            say("  param change picked up by the poller: count outdated, downstream outdated")
+            page.click("#refresh")  # the button still works too
+            page.wait_for_timeout(1000)
             shot(page, "a5-params-changed.png")
 
             page.click(node("forecast"))  # details for the failed rule
@@ -544,6 +546,96 @@ def scenario_d(browser, shots):
     say("D. PASS")
 
 
+E_SNAKEFILE = '''\
+def samples_of(wc):
+    return open(checkpoints.gen.get().output[0]).read().split()
+
+
+rule all:
+    input:
+        "agg.txt",
+
+
+checkpoint gen:
+    output:
+        "samples.txt",
+    run:
+        open(output[0], "w").write("a\\nb\\n")
+
+
+rule work:
+    output:
+        "out/{s}.txt",
+    run:
+        import time
+        time.sleep(4)
+        open(output[0], "w").write(wildcards.s + "\\n")
+
+
+rule aggregate:
+    input:
+        lambda wc: expand("out/{s}.txt", s=samples_of(wc)),
+    output:
+        "agg.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input))
+'''
+
+
+def scenario_e(browser, shots):
+    say("E. checkpoint: graph rebuilds mid-run when the checkpoint finishes")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = Path(td) / "workflow"
+        wf.mkdir()
+        (wf / "Snakefile").write_text(E_SNAKEFILE, encoding="utf-8")
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots, n_rules=2)
+            check(page.query_selector(node("work")) is None,
+                  "the work rule is not in the initial graph (its jobs "
+                  "depend on the checkpoint)", page)
+            say("  initial graph has no work node yet")
+            page.click("#run_all")
+            wait_for(page, "document.getElementById('info').innerText.includes('run going: True')",
+                     "the run is going", timeout=30)
+            # while the run is going, the work node appears only after
+            # the checkpoint-triggered redraw (before it, the summary
+            # knows no out/*.txt outputs)
+            found_mid_run = False
+            deadline = time.time() + 90
+            while time.time() < deadline:
+                if "run going: True" not in page.inner_text("#info"):
+                    break
+                if page.query_selector(node("work")) is not None:
+                    page.click(node("work"))
+                    page.wait_for_timeout(400)
+                    if "out/a.txt" in page.inner_text("#preview"):
+                        found_mid_run = True
+                        break
+                else:
+                    page.wait_for_timeout(400)
+            check(found_mid_run,
+                  "work's jobs appear mid-run, after the checkpoint finished", page)
+            say("  work jobs appeared mid-run (checkpoint redraw)")
+            wait_for(page, f"document.querySelector(\"{node('aggregate')}\")"
+                           ".classList.contains('react-flow__node-uptodate')",
+                     "aggregate finishes after the checkpoint", timeout=120)
+            preview = dblclick_until(page, "work", "(ok)",
+                                     "work's built outputs preview after the run")
+            check("out/b.txt" in preview,
+                  f"both checkpoint-discovered outputs are known, got: {preview[:300]!r}", page)
+            say("  both out/*.txt outputs known after the run")
+            check_console_clean(page, "E")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("E. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -559,6 +651,7 @@ def main(argv=None):
             scenario_b(browser, shots)
             scenario_c(browser, shots)
             scenario_d(browser, shots)
+            scenario_e(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")

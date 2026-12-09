@@ -71,6 +71,10 @@ Three pieces, mirroring the spike:
   inputs, duration, shell command) is attached for the preview pane.
   The CLI (`--rulegraph`/`--summary` subprocesses) remains as a
   fallback behind `--via-cli`, with only the coarse summary statuses.
+  The board watches the Snakefile and the metadata directory, so
+  edits beside the open board (and outputs built by a console run)
+  refresh it automatically, and a checkpoint finishing mid-run
+  rebuilds the graph at once — jobs it discovers appear live.
 - **Logger plugin** (`snakemake_logger_plugin_snakeboard`): ships with
   this distribution as a top-level package, so Snakemake finds it and
   `--logger snakeboard` turns it on. Each job event becomes one JSON
@@ -92,7 +96,9 @@ Three pieces, mirroring the spike:
   console output is captured to `<workflow>/.snakeboard/console.log`
   (shown as the problem pane's tail): on POSIX, spawned `run:` jobs
   print their exceptions to the child's stderr, which no logger plugin
-  sees — the capture is how that text reaches the board anyway.
+  sees — the capture is how that text reaches the board anyway. Extra
+  arguments for every board-started run pass through with repeated
+  `--snakemake-arg` (e.g. `--use-conda`, an executor plugin's flags).
 - **Recorder** (`snakeboard/recorder.py`): every run the board watches
   is appended to `<workflow>/.snakeboard/runs.jsonl` — outcome
   (errored / stopped / crashed / succeeded), per-rule counts, error

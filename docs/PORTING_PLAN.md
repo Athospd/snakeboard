@@ -266,6 +266,19 @@ folds. Browser scenario A asserts unfold → inspect → fold.*
 *Done when:* editing the example Snakefile beside an open board updates
 statuses with no clicks; a checkpoint example rebuilds mid-run.
 
+*Status: done — the poller watches Snakefile mtimes and the metadata
+directory signature every 2 s and redraws on change (skipped while
+the board's own run is going; mid-edit errors keep the last good
+graph); checkpoint completions detected from the logger events
+trigger a mid-run redraw + live recolor; `only_render_visible`
+enables past 100 rules; `--snakemake-arg` passes extra arguments to
+board-started runs. The optional standalone-HTML snapshot was
+deferred with reasons (multi-file vendored deps make it non-cheap;
+revisit on demand). Browser scenario A now relies on the poller for
+the param edit (Refresh still tested after), and scenario E proves
+the checkpoint redraw: the `work` rule does not exist in the initial
+graph and appears mid-run with its checkpoint-discovered jobs.*
+
 ### Step 9 — Release and docs parity
 
 - Publish to PyPI (`snakeboard` was free when checked), version policy

@@ -25,6 +25,13 @@ def main(argv=None):
                         help="read the graph and summary through CLI "
                              "subprocesses instead of the in-process API "
                              "(fallback if the API moves in a new Snakemake)")
+    parser.add_argument("--snakemake-arg", action="append", default=[],
+                        metavar="ARG",
+                        help="extra argument for every run the board "
+                             "starts, repeatable (e.g. --snakemake-arg "
+                             "--use-conda, --snakemake-arg --executor "
+                             "cluster-generic); do not override "
+                             "--cores/--logger/--keep-going")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765,
                         help="port to serve on (default: 8765)")
@@ -33,7 +40,8 @@ def main(argv=None):
     from .app import create_app
 
     app = create_app(workflow_dir=args.workflow, events_path=args.events,
-                     cores=args.cores, via_api=not args.via_cli)
+                     cores=args.cores, via_api=not args.via_cli,
+                     extra_args=args.snakemake_arg)
     app.run(host=args.host, port=args.port)
 
 
