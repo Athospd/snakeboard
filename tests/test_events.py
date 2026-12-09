@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from targetsboard_snakemake.events import idle_statuses, node_type, run_progress
+from snakeboard.events import idle_statuses, node_type, run_progress
 
 
 class RunProgress(unittest.TestCase):

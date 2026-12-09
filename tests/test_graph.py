@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from targetsboard_snakemake.graph import board_state, levels, parse_rulegraph, parse_summary
+from snakeboard.graph import board_state, levels, parse_rulegraph, parse_summary
 
 DOT = """\
 digraph rulegraph {

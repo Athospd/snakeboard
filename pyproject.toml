@@ -3,16 +3,16 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "targetsboard-snakemake"
+name = "snakeboard"
 version = "0.1.0"
-description = "A board for a Snakemake pipeline: the targetsboard front end, served from Python"
+description = "A board for a Snakemake pipeline, served from Python"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
 authors = [
     { name = "Athos Petri Damiani", email = "athos.damiani@gmail.com" },
 ]
-keywords = ["snakemake", "workflow", "pipeline", "shiny", "targetsboard"]
+keywords = ["snakemake", "workflow", "pipeline", "shiny", "snakeboard"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: MIT License",
@@ -29,12 +29,12 @@ dependencies = [
 ]
 
 [project.scripts]
-targetsboard-snakemake = "targetsboard_snakemake.__main__:main"
+snakeboard = "snakeboard.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/Athospd/targetsboard-snakemake"
-Repository = "https://github.com/Athospd/targetsboard-snakemake"
-Issues = "https://github.com/Athospd/targetsboard-snakemake/issues"
+Homepage = "https://github.com/Athospd/snakeboard"
+Repository = "https://github.com/Athospd/snakeboard"
+Issues = "https://github.com/Athospd/snakeboard/issues"
 
 # The board package, and Snakemake's logger plugin as a top-level package.
 # Snakemake 9 discovers logger plugins by scanning installed top-level
@@ -48,4 +48,4 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-targetsboard_snakemake = ["www/*.js", "www/*.txt"]
+snakeboard = ["www/*.js", "www/*.txt"]

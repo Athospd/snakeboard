@@ -1,4 +1,4 @@
 # The vendored front-end bundle is byte-exact: its SHA-256 hashes are
 # recorded in docs/FRONTEND_CONTRACT.md, and line-ending conversion
-# would silently change them. (ADR 0006 in Athospd/targetsboard.)
-src/targetsboard_snakemake/www/* binary
+# would silently change them.
+src/snakeboard/www/* binary

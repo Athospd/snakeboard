@@ -1,11 +1,11 @@
-"""A Snakemake logger plugin for the board: each job event becomes one JSON
-line in the file named by the TARGETSBOARD_EVENTS environment variable
-(BOARD_EVENTS is accepted too), which the board watches -- the same idea
-as targets' progress file.
+"""A Snakemake logger plugin for snakeboard: each job event becomes one
+JSON line in the file named by the SNAKEBOARD_EVENTS environment
+variable, which the board watches -- the same idea as a progress file
+the board polls while a run goes.
 
 Snakemake 9 finds logger plugins by scanning installed top-level packages
 named `snakemake_logger_plugin_<name>`; this distribution ships one, so
-`--logger targetsboard` turns it on once the package is *installed*
+`--logger snakeboard` turns it on once the package is *installed*
 (an editable install is not discovered -- a Snakemake quirk, documented
 in the README).
 """
@@ -33,9 +33,8 @@ FIELDS = ["jobid", "job_id", "jobs", "rule_name", "rule_msg", "wildcards", "inpu
 
 class LogHandler(LogHandlerBase):
     def __post_init__(self) -> None:
-        self.path = (os.environ.get("TARGETSBOARD_EVENTS")
-                     or os.environ.get("BOARD_EVENTS")
-                     or "targetsboard-events.jsonl")
+        self.path = (os.environ.get("SNAKEBOARD_EVENTS")
+                     or "snakeboard-events.jsonl")
         self.baseFilename = self.path  # Snakemake asks file handlers where they write
 
     def emit(self, record: LogRecord) -> None:

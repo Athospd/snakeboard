@@ -1,12 +1,12 @@
 """One run's logger events, folded into the board's statuses.
 
 The events are the JSON lines the logger plugin
-(`snakemake_logger_plugin_targetsboard`) writes, one per Snakemake log
-event -- the same idea as targets' progress file: pushed events the board
-polls, rather than a status recomputed from scratch.
+(`snakemake_logger_plugin_snakeboard`) writes, one per Snakemake log
+event: pushed events the board polls, rather than a status recomputed
+from scratch.
 
-The quirks that matter, all found by the spike
-(`Athospd/targetsboard`, `docs/design/snakemake-comparison.md`):
+The quirks that matter, all found by the spike that this package was
+promoted from:
 
 - `run_info` carries `stats`, the planned jobs per rule, before any job
   starts: branch totals are known from the first moment.

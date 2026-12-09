@@ -1,18 +1,24 @@
 # The front-end contract, and the vendored bundle
 
-The board's front end is targetsboard's React Flow widget, shared with the
-R package. The contract between the widget and any host is frozen by
-**ADR 0006 in [Athospd/targetsboard](https://github.com/Athospd/targetsboard)**
-(`docs/adr/0006-shared-front-end-frozen-contract.md`); the full account of
-how it was checked is that repository's `docs/design/snakemake-comparison.md`.
-This page is the working copy for this package: what the host must do, and
-exactly which bundle it is doing it with.
+snakeboard's front end is the React Flow widget shared with the R board.
+The contract between the widget and any host is frozen by **ADR 0006 in
+the R board's repository** (linked from the README); this page is the
+working copy for this package: what the host must do, and exactly which
+bundle it is doing it with.
+
+One naming note: the `targetsboard:` message prefix, the
+`class="targetsboard"` container and the R sender function names below
+are the frozen wire protocol of the shared widget — identifiers, not
+branding. Renaming them would change the widget itself, which is exactly
+what the contract forbids without an ADR amendment. Everything this
+package owns — distribution, package, commands, environment variables,
+files — is named `snakeboard`.
 
 ## On the page: markup and scripts
 
 - **Scripts, in order:** core-js 2.5.3 `shim.min.js` → React 18.2.0
   `react.min.js` and `react-dom.min.js` → reactR `react-tools.js` →
-  `targetsboard.js`.
+  the widget bundle (`snakeboard.js` here).
 - **Markup:**
 
   ```html
@@ -38,7 +44,7 @@ The same object for the first draw and every redraw:
 
 - `type` is one of `uptodate | outdated | running | errored`; it sets the colour.
 - `target_status` is the host's own word, kept as is (this host sends the
-  same four words, like the R board's statuses).
+  same four words).
 - `target_type: "pattern"` marks a node that shows branch counts. Here a
   rule with more than one output file is a pattern; its planned jobs are
   the branches.
@@ -75,15 +81,17 @@ every node's settled status, or rules a Stop interrupted stay "running".
 
 Vendoring is the interim step ADR 0006 allows until both boards need a
 widget change (then: an npm package). Refresh it with
-`python tools/vendor_frontend.py --targetsboard <checkout> --react <dir>`
-and update this table and `WIDGET_VERSION` in
-`src/targetsboard_snakemake/app.py` in the same commit.
+`python tools/vendor_frontend.py --bundle <bundle.js> --react <dir>`
+and update this table and `BUNDLE_VERSION` in `src/snakeboard/app.py`
+in the same commit.
 
-Pinned for targetsboard-snakemake 0.1.0:
+Pinned for snakeboard 0.1.0:
 
-- `targetsboard.js`: from Athospd/targetsboard at commit
-  `06c4714266eafe028ef22d791e2e941ec640a9e4` (just after the 0.5.1
-  release; widget version `0.5.1.9000`), file `inst/htmlwidgets/targetsboard.js`.
+- `snakeboard.js`: the R board's built bundle
+  (`inst/htmlwidgets/targetsboard.js` in its repository) at commit
+  `06c4714266eafe028ef22d791e2e941ec640a9e4` (just after its 0.5.1
+  release; bundle version `0.5.1.9000`), vendored here under this
+  package's name.
 - The other four: the copies the 2026-11-22 spike ran with — React 18.2.0,
   core-js 2.5.3 `shim.min.js`, reactR 2.0.0 `react-tools.js`.
 
@@ -93,7 +101,7 @@ Pinned for targetsboard-snakemake 0.1.0:
 | `react-tools.js` | `88d9f48f120aaa9f21add6ab534e6538c80937279ed523c8f3710ddc63b92504` | 2973 |
 | `react.min.js` | `da97c5bf7fd0da10770d5beaf06646f46c9a700f1d93771abc03e8bc384b0657` | 10768 |
 | `shim.min.js` | `a0f0745004722131994044a5bc4394045e2485c00f5f2e8a142c07de30a1e44b` | 87946 |
-| `targetsboard.js` | `1a28ec63e5f392f5968d0559e54abdc201e988e96313f19750cffd883f6931aa` | 401391 |
+| `snakeboard.js` | `1a28ec63e5f392f5968d0559e54abdc201e988e96313f19750cffd883f6931aa` | 401391 |
 
-`targetsboard.js.LICENSE.txt` (the bundle's own license notices) is
+`snakeboard.js.LICENSE.txt` (the bundle's own license notices) is
 vendored alongside it.

@@ -1,14 +1,14 @@
-"""The board: targetsboard's front end, unchanged, on a Snakemake workflow,
+"""snakeboard: the shared front end, unchanged, on a Snakemake workflow,
 served by Shiny for Python.
 
-    targetsboard-snakemake --workflow path/to/workflow --port 8765
+    snakeboard --workflow path/to/workflow --port 8765
 
-or, from a checkout, ``python -m shiny run targetsboard_snakemake.app:app``.
+or, from a checkout, ``python -m shiny run snakeboard.app:app``.
 
-The widget is targetsboard's own `targetsboard.js` (vendored in `www/`).
-Its markup is what R's `reactR::createReactShinyInput()` writes, and it
-talks to this server through the same messages the R board uses; see
-`docs/FRONTEND_CONTRACT.md`.
+The widget bundle (vendored in `www/` as `snakeboard.js`) is the one the
+R board ships. Its markup is what R's `reactR::createReactShinyInput()`
+writes, and it talks to this server through the same messages the R
+board uses; see `docs/FRONTEND_CONTRACT.md`.
 """
 import json
 import os
@@ -24,9 +24,9 @@ from . import graph
 HERE = Path(__file__).resolve().parent
 WWW = HERE / "www"
 
-# The widget version vendored in www/ (the targetsboard R package's version
-# at the pinned commit; see docs/FRONTEND_CONTRACT.md).
-WIDGET_VERSION = "0.5.1.9000"
+# The bundle version vendored in www/ (the R package's version at the
+# pinned commit; see docs/FRONTEND_CONTRACT.md).
+BUNDLE_VERSION = "0.5.1.9000"
 
 # The four scripts the R widget loads, in R's order.
 DEPENDENCIES = [
@@ -34,16 +34,16 @@ DEPENDENCIES = [
     HTMLDependency("react", "18.2.0", source={"subdir": str(WWW)},
                    script=[{"src": "react.min.js"}, {"src": "react-dom.min.js"}]),
     HTMLDependency("reactwidget", "2.0.0", source={"subdir": str(WWW)}, script={"src": "react-tools.js"}),
-    HTMLDependency("targetsboard", WIDGET_VERSION, source={"subdir": str(WWW)},
-                   script={"src": "targetsboard.js"}),
+    HTMLDependency("snakeboard", BUNDLE_VERSION, source={"subdir": str(WWW)},
+                   script={"src": "snakeboard.js"}),
 ]
 
 
 def default_workflow() -> Path:
-    """Where the board looks by default: $TARGETSBOARD_WORKFLOW, else the
+    """Where the board looks by default: $SNAKEBOARD_WORKFLOW, else the
     current folder if it holds a Snakefile, else the example workflow
     (checkouts only; an installed board defaults to the current folder)."""
-    env = os.environ.get("TARGETSBOARD_WORKFLOW")
+    env = os.environ.get("SNAKEBOARD_WORKFLOW")
     if env:
         return Path(env)
     if (Path.cwd() / "Snakefile").exists():
@@ -53,10 +53,10 @@ def default_workflow() -> Path:
 
 
 def default_events_path(workflow_dir: Path) -> Path:
-    env = os.environ.get("TARGETSBOARD_EVENTS")
+    env = os.environ.get("SNAKEBOARD_EVENTS")
     if env:
         return Path(env)
-    return workflow_dir / ".targetsboard" / "events.jsonl"
+    return workflow_dir / ".snakeboard" / "events.jsonl"
 
 
 # ---- The board's contract: nodes, edges and statuses, as the widget expects them ----------
@@ -115,9 +115,9 @@ class Runner:
             return
         self.events_path.parent.mkdir(parents=True, exist_ok=True)
         self.events_path.unlink(missing_ok=True)
-        env = dict(os.environ, TARGETSBOARD_EVENTS=str(self.events_path))
+        env = dict(os.environ, SNAKEBOARD_EVENTS=str(self.events_path))
         args = [*graph.snakemake_cmd(), "--cores", str(self.cores),
-                "--keep-going", "--logger", "targetsboard"]
+                "--keep-going", "--logger", "snakeboard"]
         if forcerun:
             args += ["--forcerun", forcerun]
         # No -q: Snakemake applies quietness before logger handlers see
@@ -160,7 +160,7 @@ def create_app(workflow_dir=None, events_path=None, cores=2):
 
     app_ui = ui.page_sidebar(
         ui.sidebar(
-            ui.h5("Snakemake board"),
+            ui.h5("snakeboard"),
             ui.input_action_button("run_all", "Run all"),
             ui.input_action_button("stop", "Stop"),
             ui.input_action_button("refresh", "Refresh"),
@@ -173,7 +173,7 @@ def create_app(workflow_dir=None, events_path=None, cores=2):
             ui.card(ui.card_header("Value / problem"), ui.output_ui("preview")),
             col_widths=(8, 4),
         ),
-        title="Snakemake board",
+        title="snakeboard",
     )
 
     def server(input, output, session):
@@ -294,7 +294,7 @@ def create_app(workflow_dir=None, events_path=None, cores=2):
     return App(app_ui, server)
 
 
-# For `python -m shiny run targetsboard_snakemake.app:app`. Lazy, so that
+# For `python -m shiny run snakeboard.app:app`. Lazy, so that
 # importing this module (e.g. for create_app, with explicit arguments)
 # does not build a board for the default workflow as a side effect.
 _app = None

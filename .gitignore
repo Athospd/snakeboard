@@ -9,6 +9,6 @@ venv/
 
 # Snakemake state and run outputs (in any workflow folder)
 .snakemake/
-.targetsboard/
+.snakeboard/
 events.jsonl
-targetsboard-events.jsonl
+snakeboard-events.jsonl
