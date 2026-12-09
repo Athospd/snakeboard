@@ -211,6 +211,15 @@ stdlib `sqlite3` — no new dependency for v1):
 *Done when:* fail `forecast`, restart the board, the rule is still
 errored with its log one double-click away.
 
+*Status: done — `snakeboard/recorder.py` (stdlib JSON lines, no new
+dependency): outcome classification (stopped wins over errored,
+crashed = nonzero exit with no job errors), records appended at run
+end before the redraw, latest record's errors seeding `idle_statuses`
+on startup (still gated on the rule being pending, so a since-fixed
+rule does not stay red), and a minimal sidebar runs list. Browsing
+past runs remains later-tier work. Browser scenario D asserts the
+record, the restart recolor with no run clicked, and the log.*
+
 ### Step 7 — Job-level view (unfold a rule)
 
 A rule with 500 wildcard values is one pattern node today. Unfolding it

@@ -14,6 +14,7 @@ import html
 import json
 import os
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 from htmltools import HTMLDependency
@@ -22,6 +23,7 @@ from shiny import App, reactive, render, ui
 from . import events as board_events
 from . import graph
 from . import previews
+from . import recorder
 
 HERE = Path(__file__).resolve().parent
 WWW = HERE / "www"
@@ -131,6 +133,8 @@ class Runner:
         self.cores = cores
         self.process = None
         self._console_file = None
+        self.started_at = None
+        self.stop_requested = False
 
     @property
     def busy(self):
@@ -155,6 +159,8 @@ class Runner:
         # The console is captured, not discarded: on POSIX, spawned
         # `run:` jobs print their exceptions to the child's stderr,
         # which no logger plugin ever sees (events.console_tail).
+        self.started_at = datetime.now(timezone.utc).isoformat()
+        self.stop_requested = False
         if self._console_file is not None:
             self._console_file.close()
         self._console_file = open(self.console_path, "wb")
@@ -165,6 +171,7 @@ class Runner:
     def stop(self):
         if not self.busy:
             return
+        self.stop_requested = True
         if os.name == "nt":
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.process.pid)],
                            capture_output=True)
@@ -262,6 +269,9 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                    else default_events_path(workflow_dir))
     runner = Runner(workflow_dir, events_path, cores=cores)
     initial = graph.board_state(workflow_dir, use_api=via_api)
+    runs_path = events_path.parent / "runs.jsonl"
+    initial_records = recorder.read_records(runs_path)
+    initial_errors = recorder.last_errors(initial_records)
 
     app_ui = ui.page_sidebar(
         ui.sidebar(
@@ -271,10 +281,11 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
             ui.input_action_button("refresh", "Refresh"),
             ui.hr(),
             ui.output_code("info"),
+            ui.output_ui("runs_list"),
             width=260,
         ),
         ui.layout_columns(
-            widget(configuration(initial, board_events.idle_statuses(initial, {}))),
+            widget(configuration(initial, board_events.idle_statuses(initial, initial_errors))),
             ui.card(ui.card_header("Details / value / problem"), ui.output_ui("preview")),
             col_widths=(8, 4),
         ),
@@ -283,7 +294,8 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
 
     def server(input, output, session):
         state = reactive.value(initial)
-        errors = reactive.value({})
+        errors = reactive.value(initial_errors)
+        runs = reactive.value(initial_records)
         was_busy = reactive.value(False)
         # what the side pane shows: ("details", rule) from a click
         # (focus), ("value", rule) from a double-click
@@ -346,8 +358,15 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                 await send_statuses(
                     statuses,
                     branches={k: v for k, v in per_rule.items() if v["total"] > 1})
-            elif was_busy():  # the run just ended: re-read --summary, keep its errors
+            elif was_busy():  # the run just ended: record it, re-read --summary, keep its errors
                 errors.set(errs)
+                ended_at = datetime.now(timezone.utc).isoformat()
+                record = recorder.build_record(
+                    runner.started_at or ended_at, ended_at, per_rule, errs,
+                    stopped=runner.stop_requested,
+                    exit_code=runner.process.poll() if runner.process else None)
+                recorder.append_record(runs_path, record)
+                runs.set(recorder.read_records(runs_path))
                 await redraw()
                 # The widget keeps live statuses over a redraw: settle every
                 # node explicitly, as the R board does when a run ends (jobs
@@ -456,6 +475,15 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                 parts += [ui.h6("Rerun just this rule"),
                           ui.pre(graph.rerun_command(name, cores=runner.cores))]
             return parts
+
+        @render.ui
+        def runs_list():
+            records = runs()
+            if not records:
+                return ui.p("No runs recorded yet.")
+            items = [ui.tags.li(recorder.format_record_line(r))
+                     for r in reversed(records[-8:])]
+            return ui.div(ui.h6("Runs"), ui.tags.ul(*items))
 
         @render.ui
         def preview():

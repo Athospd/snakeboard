@@ -46,6 +46,12 @@
   is capped with its true total always stated, images embed as data
   URIs under 2 MB, HTML renders in a `sandbox=""` iframe, and binary
   files say so. Browser scenario C asserts each type end to end.
+- Step 6 of `docs/PORTING_PLAN.md`: recorder v1. Every watched run is
+  appended to `.snakeboard/runs.jsonl` (outcome errored/stopped/
+  crashed/succeeded, per-rule counts, error detail and log path), the
+  sidebar lists recent runs, and on startup the last run's errors
+  recolor the graph — a failed rule stays red with its log one
+  double-click away across restarts. Browser scenario D proves it.
 
 ## [0.1.0] - 2026-12-09
 

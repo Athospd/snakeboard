@@ -90,6 +90,12 @@ Three pieces, mirroring the spike:
   (shown as the problem pane's tail): on POSIX, spawned `run:` jobs
   print their exceptions to the child's stderr, which no logger plugin
   sees — the capture is how that text reaches the board anyway.
+- **Recorder** (`snakeboard/recorder.py`): every run the board watches
+  is appended to `<workflow>/.snakeboard/runs.jsonl` — outcome
+  (errored / stopped / crashed / succeeded), per-rule counts, error
+  detail and log path. On startup the last run's errors recolor the
+  graph, and the sidebar lists recent runs. Snakemake itself keeps no
+  failure record, so this is the board's only memory of a failure.
 
 The board is a Shiny for Python app speaking the frozen front-end
 contract in [`docs/FRONTEND_CONTRACT.md`](docs/FRONTEND_CONTRACT.md),
@@ -107,9 +113,9 @@ Inherited from the spike, deliberately:
 - **Detailed reasons need the in-process path.** They are read from
   the built DAG's per-job reason objects; `--via-cli` falls back to
   the summary's coarse statuses ("params changed").
-- **Errors don't survive a restart.** Snakemake keeps no failure record;
-  the board knows a rule errored only because it watched the run. Keeping
-  run history is future work.
+- **History is write-only for now.** Runs are recorded and the latest
+  run's errors recolor the board after a restart, but past runs cannot
+  be browsed yet — the sidebar shows their outcomes only.
 - **No workspaces or debug runs.** Snakemake runs files and shell
   commands, so there is no "load the inputs into your session"; the
   closest repro is the copyable `--forcerun <rule>` command shown in

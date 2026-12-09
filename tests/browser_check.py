@@ -20,6 +20,7 @@ extras; CI installs them):
 A failure exits nonzero with the widget's statuses at that moment.
 """
 import argparse
+import json
 import os
 import shutil
 import socket
@@ -464,6 +465,68 @@ def scenario_c(browser, shots):
     say("C. PASS")
 
 
+def scenario_d(browser, shots):
+    say("D. restart: the last run's errors survive (recorder)")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = fresh_workflow(Path(td) / "workflow")
+        runs_file = wf / ".snakeboard" / "runs.jsonl"
+
+        server = BoardServer(wf, Path(td) / "server1.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+            page.click("#run_all")
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "forecast errored in the first board", timeout=180)
+            records = []
+            deadline = time.time() + 60
+            while time.time() < deadline:
+                if runs_file.exists():
+                    records = [json.loads(l) for l in
+                               runs_file.read_text(encoding="utf-8").splitlines() if l.strip()]
+                    if records and records[-1].get("outcome") == "errored":
+                        break
+                page.wait_for_timeout(500)
+            check(records and records[-1]["outcome"] == "errored",
+                  f"a run record was appended with outcome errored, got {records[-1:]})", page)
+            last = records[-1]
+            check(last["errors"]["forecast"]["log"] == ["logs/forecast.log"],
+                  f"the record keeps the failed rule's log path, got {last['errors']}", page)
+            say("  record appended:", last["outcome"], "| errors:", list(last["errors"]))
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+
+        server = BoardServer(wf, Path(td) / "server2.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "forecast is errored on the restarted board, with no run clicked",
+                     timeout=30)
+            say("  after restart (no run):", statuses(page))
+            wait_for(page, "document.body.innerText.includes('errored (')",
+                     "the sidebar runs list shows the recorded run", timeout=15)
+            preview = dblclick_until(page, "forecast", "Console",
+                                     "problem pane after restart")
+            check("looking for column" in preview,
+                  f"the failed rule's log is one double-click away, got: {preview[:300]!r}",
+                  page)
+            say("  log reachable after restart")
+            check_console_clean(page, "D")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("D. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -478,6 +541,7 @@ def main(argv=None):
             scenario_a(browser, shots)
             scenario_b(browser, shots)
             scenario_c(browser, shots)
+            scenario_d(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")
