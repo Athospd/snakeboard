@@ -142,13 +142,31 @@ accepts `forcerun` that no UI passes.
 
 - A details pane for the focused rule: inputs, outputs, params,
   wildcards, log, status/reason (from steps 2–3 data).
-- Node actions: **Run this rule** (`--forcerun <rule> --until <outputs>`),
-  **Invalidate** (`delete_output`), **Unlock**; toolbar: download image on.
+- Node actions: **Run this rule** (`--forcerun <rules>` — no `--until`:
+  in Snakemake 9.27 provenance triggers are ignored for `--until`
+  targets, so the combination silently runs zero jobs, verified),
+  **Invalidate** (delete the rule's outputs and their metadata
+  records; the API's `delete_output` is all-or-nothing), **Unlock**;
+  toolbar: download image on.
 - For a failed job: copyable one-job rerun command and the job's shell
   command (the snakeboard analog of "copy the code that reproduces it").
 
 *Done when:* every action works from the board on the example workflow,
 covered by the step-1 browser checks.
+
+*Status: done — the pane has two modes (click/focus = details:
+status, reason, inputs/outputs/params/wildcards/log from the DAG
+and metadata, plus the rerun command; double-click = value/problem
+as before). Widget options declare run/invalidate/unlock on nodes,
+the focused node's toolbar, and groups, plus `select_lineage` in
+the menu (widget-internal) and image download. The handler runs
+`--forcerun <rules>`, invalidates per rule, and unlocks; the problem
+pane shows the rerun command and any shell command. Browser checks
+click the real toolbar buttons (invalidate deletes `table.csv`;
+Run rebuilds `count` with the new params; Unlock is harmless).
+Caveat found in passing: switching back to details by clicking the
+already-focused rule does nothing (the widget reports focus only on
+change) — click another rule first, as a user would.*
 
 ### Step 5 — Previews by file type
 

@@ -58,6 +58,7 @@ class Rule:
     outputs: list = field(default_factory=list)  # rows of --summary
     level: int = 1
     details: list = field(default_factory=list)  # detailed rerun reasons (in-process path)
+    jobs_info: dict = field(default_factory=dict)  # per-rule job inputs/outputs/params (in-process)
 
     @property
     def pending(self):
@@ -116,7 +117,7 @@ def metadata_for(workflow_dir, output_file):
         return None
 
 
-def _assemble(workflow_dir, rules, edges, rows, error, timings, reasons=None):
+def _assemble(workflow_dir, rules, edges, rows, error, timings, reasons=None, jobs=None):
     by_rule = {r: Rule(r) for r in rules}
     for row in rows or []:
         if row["rule"] in by_rule:
@@ -130,8 +131,55 @@ def _assemble(workflow_dir, rules, edges, rows, error, timings, reasons=None):
         for name, texts in reasons.items():
             if name in by_rule:
                 by_rule[name].details = list(texts)
+    if jobs:
+        for name, info in jobs.items():
+            if name in by_rule:
+                by_rule[name].jobs_info = info
     return {"rules": by_rule, "edges": edges, "summary_error": error,
             "timings": timings, "workflow_dir": Path(workflow_dir)}
+
+
+def invalidate_outputs(workflow_dir, output_files):
+    """Delete outputs and their provenance records; return what was removed.
+
+    The snakeboard analog of invalidating a target: with the file and
+    its `.snakemake/metadata/` record gone, the next summary reads
+    "missing" and the rule reruns. (The API's delete_output removes
+    *all* target outputs; invalidation here is per rule, like the
+    R board's.)
+    """
+    removed = []
+    for f in output_files:
+        path = Path(workflow_dir) / f
+        meta = (Path(workflow_dir) / ".snakemake" / "metadata"
+                / base64.b64encode(f.encode()).decode())
+        for p in (path, meta):
+            try:
+                p.unlink()
+                if f not in removed:
+                    removed.append(f)
+            except OSError:
+                pass
+    return removed
+
+
+def rerun_command(rules, cores=2):
+    """The command that rebuilds these rules (and their downstream).
+
+    Deliberately no `--until`: in Snakemake 9.27, `--until` targets
+    ignore provenance triggers (params/code changes), so
+    `--forcerun <rule> --until <outputs>` silently runs zero jobs
+    (verified). `--forcerun` alone rebuilds the rule and everything
+    downstream of it — the same semantics as running one target in
+    the R board.
+    """
+    import shlex
+
+    if isinstance(rules, str):
+        rules = [rules]
+    args = ["snakemake", "--cores", str(cores), "--keep-going",
+            "--forcerun", *rules]
+    return shlex.join(args)
 
 
 def board_state(workflow_dir, runner=None, use_api=True):
@@ -148,7 +196,7 @@ def board_state(workflow_dir, runner=None, use_api=True):
         rules, edges = parse_rulegraph(fetched.dot)
         rows = parse_summary(fetched.summary) if fetched.summary else None
         return _assemble(workflow_dir, rules, edges, rows, fetched.summary_error,
-                         fetched.timings, reasons=fetched.reasons)
+                         fetched.timings, reasons=fetched.reasons, jobs=fetched.jobs)
 
     out, t_graph = run_snakemake(workflow_dir, "--rulegraph", runner=runner)
     if out.returncode != 0:

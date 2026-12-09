@@ -48,9 +48,16 @@ class FakeReason:
 
 
 class FakeJob:
-    def __init__(self, rule_name, text):
+    def __init__(self, rule_name, text, inputs=(), outputs=(), wildcards=None,
+                 params=None, log=(), shellcmd=None):
         self.rule = SimpleNamespace(name=rule_name)
         self.text = text
+        self.input = list(inputs)
+        self.output = list(outputs)
+        self.wildcards = wildcards or {}
+        self.params = params
+        self.log = list(log)
+        self.shellcmd = shellcmd
 
 
 class FakeDagObj:
@@ -86,8 +93,13 @@ class FakeApi:
         text = ("Params have changed since last execution: Union of exclusive "
                 "params before and now across all output: before: 2 now: 3")
         self.jobs = jobs if jobs is not None else [
-            FakeJob("count", text), FakeJob("count", text),  # dupes dedupe
-            FakeJob("slow", "Input files updated by another job: count/a.txt"),
+            FakeJob("count", text, inputs=["raw/a.txt"], outputs=["count/a.txt"],
+                    wildcards={"s": "a"}, params={"factor": 3}),
+            FakeJob("count", text, inputs=["raw/b.txt"], outputs=["count/b.txt"],
+                    wildcards={"s": "b"}, params={"factor": 3}),  # dupes dedupe
+            FakeJob("slow", "Input files updated by another job: count/a.txt",
+                    inputs=["count/a.txt"], outputs=["slow/a.txt"],
+                    wildcards={"s": "a"}),
         ]
 
     def __enter__(self):
@@ -116,7 +128,8 @@ class FetchPlumbing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             wf = Path(td)
             (wf / "Snakefile").write_text("rule all:\n    pass\n", encoding="utf-8")
-            dot, summary, error, timings, reasons = dagapi.fetch(wf, make_api=make_api())
+            dot, summary, error, timings, reasons, jobs = dagapi.fetch(
+                wf, make_api=make_api())
             self.assertEqual(dot, DOT)
             self.assertEqual(summary, SUMMARY)
             self.assertIsNone(error)
@@ -129,12 +142,20 @@ class FetchPlumbing(unittest.TestCase):
                           "before: 2 now: 3"],
                 "slow": ["Input files updated by another job: count/a.txt"],
             })
+            self.assertEqual(jobs["count"], {
+                "inputs": ["raw/a.txt", "raw/b.txt"],
+                "outputs": ["count/a.txt", "count/b.txt"],
+                "wildcards": [{"s": "a"}, {"s": "b"}],
+                "log": [],
+                "params": {"factor": "3"},
+                "shellcmd": None,
+            })
 
     def test_summary_failure_is_isolated(self):
         with tempfile.TemporaryDirectory() as td:
             wf = Path(td)
             (wf / "Snakefile").write_text("rule all:\n    pass\n", encoding="utf-8")
-            dot, summary, error, timings, reasons = dagapi.fetch(
+            dot, summary, error, timings, reasons, jobs = dagapi.fetch(
                 wf, make_api=make_api(fail_summary=True))
             self.assertEqual(dot, DOT)
             self.assertIsNone(summary)
@@ -221,6 +242,9 @@ class RealApi(unittest.TestCase):
             self.assertEqual(len(ok.outputs), 1)
             self.assertEqual(ok.reasons, ["missing"])
             self.assertEqual(ok.details, ["Missing output files: ok.txt"])
+            self.assertEqual(ok.jobs_info["outputs"], ["ok.txt"])
+            self.assertEqual(ok.jobs_info["inputs"], [])
+            self.assertEqual(state["rules"]["done"].jobs_info["inputs"], ["ok.txt"])
             self.assertEqual(ok.level, 1)
             self.assertEqual(set(state["timings"]), {"rulegraph", "summary"})
 

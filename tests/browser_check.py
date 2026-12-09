@@ -215,10 +215,12 @@ def scenario_a(browser, shots):
 
             wait_for(page, "document.getElementById('info').innerText.includes('run going: False')",
                      "the run has ended (board settled)", timeout=60)
-            preview = dblclick_until(page, "forecast", "wind",
+            # "Console" only exists in the value/problem pane (the
+            # details pane from the first click also contains "wind")
+            preview = dblclick_until(page, "forecast", "Console",
                                      "problem pane shows the exception and its log")
-            check("Console" in preview,
-                  f"problem pane shows the captured console tail, got: {preview[:300]!r}", page)
+            check("wind" in preview,
+                  f"problem pane shows the exception and its log, got: {preview[:300]!r}", page)
             say("  problem pane: exception + log + console shown")
             shot(page, "a3-errored.png")
 
@@ -227,9 +229,21 @@ def scenario_a(browser, shots):
                   f"table.csv previewed as a table, got: {preview[:300]!r}", page)
             say("  table.csv previewed")
 
-            preview = dblclick_until(page, "count", "params:",
+            preview = dblclick_until(page, "count", 'params: ["2"]',
                                      "count's preview shows its recorded metadata")
             say("  count's metadata (params) shown")
+
+            # focus: the pane switches to details (via another rule first:
+            # count is already focused from its double-click, and the
+            # widget only reports focus when it changes)
+            page.click(node("slow"))
+            page.click(node("count"))
+            wait_for(page, "document.getElementById('preview').innerText.includes('inputs:')"
+                           " && document.getElementById('preview').innerText.includes('raw/a.txt')"
+                           " && document.getElementById('preview').innerText.includes('wildcards:')"
+                           " && document.getElementById('preview').innerText.includes('s=a')",
+                     "focus shows count's details (inputs, wildcards)", timeout=20)
+            say("  focus pane shows inputs/outputs/params/wildcards")
             shot(page, "a4-preview.png")
 
             snakefile = wf / "Snakefile"
@@ -246,10 +260,45 @@ def scenario_a(browser, shots):
             for downstream in ("slow", "table", "summary"):
                 check(st.get(downstream) == "outdated",
                       f"{downstream} outdated downstream of count, got {st}", page)
-            preview = dblclick_until(page, "count", "before: 2 now: 3",
+            preview = dblclick_until(page, "count", "(params changed)",
                                      "count's preview names the detailed reason")
+            check("before: 2 now: 3" in preview,
+                  f"count's preview names the detailed reason, got: {preview[:300]!r}", page)
             say("  param change: count outdated (params changed), downstream outdated")
             shot(page, "a5-params-changed.png")
+
+            page.click(node("forecast"))  # details for the failed rule
+            wait_for(page, "document.getElementById('preview').innerText.includes('--forcerun forecast')",
+                     "forecast's details show the one-job rerun command", timeout=20)
+            say("  failed rule's details show the rerun command")
+
+            page.click(node("table"))
+            page.wait_for_selector(".tb-node-toolbar button[data-action='invalidate']",
+                                   state="visible", timeout=15000)
+            page.click(".tb-node-toolbar button[data-action='invalidate']")
+            deadline = time.time() + 60
+            while (wf / "table.csv").exists() and time.time() < deadline:
+                page.wait_for_timeout(500)
+            check(not (wf / "table.csv").exists(),
+                  "invalidate deletes the rule's output file", page)
+            say("  toolbar Invalidate deletes table.csv")
+
+            page.click(node("count"))
+            page.wait_for_selector(".tb-node-toolbar button[data-action='run']",
+                                   state="visible", timeout=15000)
+            page.click(".tb-node-toolbar button[data-action='run']")
+            wait_for(page, f"document.querySelector(\"{node('count')}\")"
+                           ".classList.contains('react-flow__node-uptodate')",
+                     "Run this rule rebuilds count (new params)", timeout=180)
+            say("  toolbar Run rebuilds count with the new params")
+
+            page.click(node("count"))
+            page.wait_for_selector(".tb-node-toolbar button[data-action='unlock']",
+                                   state="visible", timeout=15000)
+            page.click(".tb-node-toolbar button[data-action='unlock']")
+            wait_for(page, "document.querySelectorAll('.react-flow__node').length === 6",
+                     "board still alive after Unlock", timeout=20)
+            say("  toolbar Unlock runs (no lock held) and the board stays up")
 
             check_console_clean(page, "A")
             page.close()

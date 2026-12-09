@@ -72,13 +72,35 @@ def configuration(state, statuses):
     } for r in state["rules"].values()]
     edges = [{"id": f"{a}_to_{b}", "source": a, "target": b, "deletable": False}
              for a, b in state["edges"]]
+    def act(action_id, label):
+        return {"id": action_id, "label": label}
+
     return {"id": "flow", "nodes": nodes, "edges": edges, "height": "100%", "width": "100%",
             "background_color": "#f0e5d7", "background_marks_color": "#2f223d",
             "options": {"color_mode": "light", "minimap": True, "controls": True,
                         "background": "dots", "edge_type": "default",
-                        "only_render_visible": False, "node_actions": [],
-                        "toolbar_actions": [], "node_group_actions": [],
-                        "toolbar_group_actions": [], "download_image": False}}
+                        "only_render_visible": False,
+                        "node_actions": [
+                            act("run", "Run this rule"),
+                            act("invalidate", "Invalidate this rule"),
+                            act("unlock", "Unlock the workflow"),
+                            act("select_lineage", "Select its lineage"),
+                        ],
+                        "toolbar_actions": [
+                            act("run", "Run"),
+                            act("invalidate", "Invalidate"),
+                            act("unlock", "Unlock"),
+                        ],
+                        "node_group_actions": [
+                            act("run", "Run {n} rules"),
+                            act("invalidate", "Invalidate {n} rules"),
+                            act("unlock", "Unlock the workflow"),
+                        ],
+                        "toolbar_group_actions": [
+                            act("run", "Run {n}"),
+                            act("invalidate", "Invalidate {n}"),
+                        ],
+                        "download_image": True}}
 
 
 def widget(config):
@@ -121,7 +143,11 @@ class Runner:
         args = [*graph.snakemake_cmd(), "--cores", str(self.cores),
                 "--keep-going", "--logger", "snakeboard"]
         if forcerun:
-            args += ["--forcerun", forcerun]
+            # No --until: provenance triggers are ignored for --until
+            # targets in Snakemake 9.27, which would make this a no-op
+            # (see graph.rerun_command).
+            rules = [forcerun] if isinstance(forcerun, str) else list(forcerun)
+            args += ["--forcerun", *rules]
         # No -q: Snakemake applies quietness before logger handlers see
         # events, so -q would silence the plugin too.
         # The console is captured, not discarded: on POSIX, spawned
@@ -201,7 +227,7 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
         ),
         ui.layout_columns(
             widget(configuration(initial, board_events.idle_statuses(initial, {}))),
-            ui.card(ui.card_header("Value / problem"), ui.output_ui("preview")),
+            ui.card(ui.card_header("Details / value / problem"), ui.output_ui("preview")),
             col_widths=(8, 4),
         ),
         title="snakeboard",
@@ -211,6 +237,24 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
         state = reactive.value(initial)
         errors = reactive.value({})
         was_busy = reactive.value(False)
+        # what the side pane shows: ("details", rule) from a click
+        # (focus), ("value", rule) from a double-click
+        pane = reactive.value(("details", None))
+
+        def _widget_input(name):
+            return getattr(input, name)() if name in input else None
+
+        @reactive.effect
+        @reactive.event(lambda: _widget_input("flow_focused_node"))
+        def _focused():
+            if _widget_input("flow_focused_node"):
+                pane.set(("details", _widget_input("flow_focused_node")))
+
+        @reactive.effect
+        @reactive.event(lambda: _widget_input("flow_double_clicked_node"))
+        def _double_clicked():
+            if _widget_input("flow_double_clicked_node"):
+                pane.set(("value", _widget_input("flow_double_clicked_node")))
 
         @reactive.poll(lambda: (events_path.stat().st_mtime if events_path.exists() else 0,
                                 runner.busy), 0.5)
@@ -278,6 +322,30 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
         async def _refresh():
             await redraw()
 
+        @reactive.effect
+        @reactive.event(lambda: _widget_input("flow_node_action"))
+        async def _node_action():
+            payload = _widget_input("flow_node_action") or {}
+            action = payload.get("action")
+            if not action:
+                return
+            nodes = payload.get("nodes") or (
+                [payload["node"]] if payload.get("node") else [])
+            nodes = [n for n in nodes if n in state()["rules"]]
+            outputs = list(dict.fromkeys(
+                o["output_file"] for n in nodes
+                for o in state()["rules"][n].outputs))
+            if action == "run" and nodes:
+                runner.start(forcerun=nodes)
+            elif action == "invalidate" and nodes:
+                graph.invalidate_outputs(workflow_dir, outputs)
+                await redraw()
+            elif action == "unlock":
+                try:
+                    graph.run_snakemake(workflow_dir, "--unlock")
+                except Exception:
+                    pass  # unlocking when not locked is Snakemake's call
+
         @render.code
         def info():
             s = state()
@@ -290,24 +358,84 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                 f"focused:   {input.flow_focused_node() if 'flow_focused_node' in input else None}",
             ])
 
+        def rule_details(name, rule):
+            """The focused rule's summary: status, reason, inputs,
+            outputs, params, wildcards, log, and how to rerun just it."""
+            status, description = board_events.idle_statuses(
+                state(), errors()).get(name, ("outdated", ""))
+            parts = [ui.h6(f"{name} — {status}")]
+            if description:
+                parts.append(ui.p(description))
+            if name in errors():
+                parts += [ui.h6("Error", style="color:#C93312"),
+                          ui.pre(errors()[name].get("detail", "")[:1000])]
+            if rule.details:
+                parts += [ui.h6("Why outdated"),
+                          ui.tags.ul(*[ui.tags.li(d) for d in rule.details])]
+            info = rule.jobs_info or {}
+            inputs = info.get("inputs") or sorted({
+                i for o in rule.outputs
+                for i in (o.get("metadata") or {}).get("input", [])})
+            if inputs:
+                parts.append(ui.p("inputs: " + ", ".join(inputs)))
+            outputs = info.get("outputs") or [o["output_file"] for o in rule.outputs]
+            if outputs:
+                parts.append(ui.p("outputs: " + ", ".join(outputs)))
+            params = info.get("params")
+            if params is None:
+                for o in rule.outputs:
+                    if (o.get("metadata") or {}).get("params"):
+                        params = o["metadata"]["params"]
+                        break
+            if params is not None:
+                parts.append(ui.p("params: " + json.dumps(params, default=str)))
+            wildcards = info.get("wildcards") or []
+            if wildcards:
+                shown = ["{" + ", ".join(f"{k}={v}" for k, v in sorted(wc.items())) + "}"
+                         for wc in wildcards[:10]]
+                text = "wildcards: " + "; ".join(shown)
+                if len(wildcards) > 10:
+                    text += f" (+{len(wildcards) - 10} more)"
+                parts.append(ui.p(text))
+            logs = info.get("log") or sorted({
+                *{o["log-file(s)"] for o in rule.outputs
+                  if o.get("log-file(s)") not in (None, "-", "")},
+                *{l for o in rule.outputs
+                  for l in (o.get("metadata") or {}).get("log", [])}})
+            if logs:
+                parts.append(ui.p("log: " + ", ".join(logs)))
+            if rule.pending:
+                parts += [ui.h6("Rerun just this rule"),
+                          ui.pre(graph.rerun_command(name, cores=runner.cores))]
+            return parts
+
         @render.ui
         def preview():
-            name = input.flow_double_clicked_node() if "flow_double_clicked_node" in input else None
+            mode, name = pane()
             if not name:
-                return ui.p("Double-click a rule.")
+                return ui.p("Click a rule for its details; double-click for its value.")
+            rule = state()["rules"].get(name)
+            if rule is None:
+                return ui.p(f"Unknown rule {name}")
+            if mode == "details":
+                return ui.div(*rule_details(name, rule))
             if name in errors():
                 e = errors()[name]
                 log = _read_lines(e["job"].get("log", []), workflow_dir)
                 parts = [ui.h6("Error", style="color:#C93312"),
                          ui.pre(e.get("detail", e["job"].get("msg", ""))),
                          ui.h6("Log"), ui.pre(log or "(no log)")]
+                parts += [ui.h6("Rerun just this job"),
+                          ui.pre(graph.rerun_command(name, cores=runner.cores))]
+                shellcmd = (rule.jobs_info or {}).get("shellcmd") or next(
+                    (o["metadata"]["shellcmd"] for o in rule.outputs
+                     if (o.get("metadata") or {}).get("shellcmd")), None)
+                if shellcmd:
+                    parts += [ui.h6("Shell command"), ui.pre(str(shellcmd)[:1000])]
                 tail = board_events.console_tail(runner.console_path)
                 if tail:
                     parts += [ui.h6("Console"), ui.pre(tail)]
                 return ui.div(*parts)
-            rule = state()["rules"].get(name)
-            if rule is None:
-                return ui.p(f"Unknown rule {name}")
             parts = []
             if rule.details:
                 parts += [ui.h6("Why outdated"),

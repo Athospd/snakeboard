@@ -40,7 +40,7 @@ from collections import namedtuple
 from pathlib import Path
 
 FetchResult = namedtuple(
-    "FetchResult", ["dot", "summary", "summary_error", "timings", "reasons"])
+    "FetchResult", ["dot", "summary", "summary_error", "timings", "reasons", "jobs"])
 
 _EXECUTOR = None
 
@@ -110,8 +110,56 @@ def _extract_reasons(wf_api):
         return {}
 
 
+def _normalize_params(params):
+    if params is None:
+        return None
+    try:
+        as_dict = {str(k): str(v) for k, v in dict(params).items()}
+        return as_dict or None
+    except Exception:
+        try:
+            as_list = [str(v) for v in params]
+            return as_list or None
+        except Exception:
+            return str(params)
+
+
+def _extract_jobs(wf_api):
+    """{rule name: {inputs, outputs, wildcards, log, params, shellcmd}}.
+
+    Per-job data for the details pane, unioned over the rule's jobs.
+    Same confined-internals caveat as `_extract_reasons`; any failure
+    degrades to {} and the pane falls back to summary/metadata data.
+    """
+    try:
+        dag = wf_api._workflow.dag
+        jobs = {}
+        for job in dag.jobs:
+            info = jobs.setdefault(job.rule.name, {
+                "inputs": set(), "outputs": set(), "wildcards": [],
+                "log": set(), "params": None, "shellcmd": None})
+            for attr, key in (("input", "inputs"), ("output", "outputs"),
+                              ("log", "log")):
+                for value in getattr(job, attr, []) or []:
+                    info[key].add(str(value))
+            wildcards = {str(k): str(v) for k, v in dict(job.wildcards).items()}
+            if wildcards:
+                info["wildcards"].append(wildcards)
+            if info["params"] is None:
+                info["params"] = _normalize_params(getattr(job, "params", None))
+            if info["shellcmd"] is None and getattr(job, "shellcmd", None):
+                info["shellcmd"] = str(job.shellcmd)
+        return {name: {**info,
+                       "inputs": sorted(info["inputs"]),
+                       "outputs": sorted(info["outputs"]),
+                       "log": sorted(info["log"])}
+                for name, info in jobs.items()}
+    except Exception:
+        return {}
+
+
 def fetch(workflow_dir, make_api=None):
-    """FetchResult(dot, summary_tsv_or_None, summary_error_or_None, timings, reasons).
+    """FetchResult(dot, summary, summary_error, timings, reasons, jobs).
 
     `make_api()` returns (api, resource_settings, dag_dot_settings,
     dag_plain_settings); injectable for tests. Raises RuntimeError if
@@ -154,6 +202,7 @@ def _fetch_sync(workflow_dir, make_api=None):
                 summary, summary_error = None, (str(e)[-800:] or repr(e))
                 timings.setdefault("summary", 0.0)
             reasons = _extract_reasons(wf_api)
+            jobs = _extract_jobs(wf_api)
     except RuntimeError:
         raise
     except Exception as e:
@@ -166,4 +215,4 @@ def _fetch_sync(workflow_dir, make_api=None):
                 os.chdir(before)
             except OSError:
                 pass
-    return FetchResult(dot, summary, summary_error, timings, reasons)
+    return FetchResult(dot, summary, summary_error, timings, reasons, jobs)

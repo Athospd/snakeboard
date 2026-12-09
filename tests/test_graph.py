@@ -7,7 +7,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from snakeboard.graph import board_state, levels, parse_rulegraph, parse_summary
+from snakeboard.graph import (board_state, invalidate_outputs, levels,
+                              parse_rulegraph, parse_summary, rerun_command)
 
 DOT = """\
 digraph rulegraph {
@@ -116,6 +117,35 @@ class MetadataFor(unittest.TestCase):
             self.assertEqual(row["metadata"]["params"], ["2"])
             # the CLI fallback has no detailed reasons
             self.assertEqual(state["rules"]["count"].details, [])
+
+
+class InvalidateAndRerun(unittest.TestCase):
+    def test_invalidate_removes_file_and_metadata(self):
+        import base64
+        import json
+
+        with tempfile.TemporaryDirectory() as td:
+            wf = Path(td)
+            (wf / "out.txt").write_text("x", encoding="utf-8")
+            meta_dir = wf / ".snakemake" / "metadata"
+            meta_dir.mkdir(parents=True)
+            name = base64.b64encode(b"out.txt").decode()
+            (meta_dir / name).write_text(json.dumps({"rule": "r"}), encoding="utf-8")
+
+            removed = invalidate_outputs(wf, ["out.txt", "never/built.txt"])
+            self.assertEqual(removed, ["out.txt"])
+            self.assertFalse((wf / "out.txt").exists())
+            self.assertFalse((meta_dir / name).exists())
+
+    def test_rerun_command(self):
+        # no --until: provenance triggers are ignored for --until
+        # targets in Snakemake 9.27 (verified: zero jobs run)
+        self.assertEqual(
+            rerun_command("count", cores=4),
+            "snakemake --cores 4 --keep-going --forcerun count")
+        self.assertEqual(
+            rerun_command(["count", "slow"], cores=2),
+            "snakemake --cores 2 --keep-going --forcerun count slow")
 
 
 if __name__ == "__main__":

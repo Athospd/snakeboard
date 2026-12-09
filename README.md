@@ -80,6 +80,11 @@ Three pieces, mirroring the spike:
   see events).
 - **Runner** (`snakeboard/app.py`): wraps the `snakemake` process with
   `--keep-going`, and Stop = kill the process tree, then `--unlock`.
+  The widget's node toolbar and right-click menu offer Run (this rule
+  and its downstream, via `--forcerun`), Invalidate (deletes the
+  rule's outputs and their metadata), and Unlock; clicking a rule
+  shows its details pane (inputs, outputs, params, wildcards, log,
+  and the rerun command), double-clicking its value or problem.
   Runs are started with the logger plugin attached; no `-q`, ever. Its
   console output is captured to `<workflow>/.snakeboard/console.log`
   (shown as the problem pane's tail): on POSIX, spawned `run:` jobs
@@ -107,7 +112,8 @@ Inherited from the spike, deliberately:
   run history is future work.
 - **No workspaces or debug runs.** Snakemake runs files and shell
   commands, so there is no "load the inputs into your session"; the
-  closest repro is `--forcerun … --until …` for one job.
+  closest repro is the copyable `--forcerun <rule>` command shown in
+  the problem pane.
 - **Checkpoints** change the DAG mid-run; the board rebuilds its graph
   only between runs today.
 

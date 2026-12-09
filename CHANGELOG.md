@@ -29,6 +29,16 @@
   (params/code as built, inputs, built-in duration, shell command)
   from `.snakemake/metadata/` is attached and shown in the preview.
   The `--via-cli` fallback keeps the coarse summary statuses.
+- Step 4 of `docs/PORTING_PLAN.md`: control parity. The pane has two
+  modes (click = details with inputs/outputs/params/wildcards/log
+  and the rerun command; double-click = value/problem as before);
+  the widget declares run/invalidate/unlock actions on nodes, the
+  focused node's toolbar and groups, plus lineage selection in the
+  menu and image download. Run rebuilds via `--forcerun` only —
+  `--until` targets ignore provenance triggers in Snakemake 9.27 and
+  the combination silently runs zero jobs (verified). Invalidate
+  deletes the rule's outputs and metadata records. The problem pane
+  shows the rerun command and shell command.
 
 ## [0.1.0] - 2026-12-09
 
