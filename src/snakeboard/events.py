@@ -23,6 +23,27 @@ def node_type(status):
     return status if status in ("uptodate", "outdated", "running", "errored") else "outdated"
 
 
+def console_tail(path, limit=4000):
+    """The last `limit` characters of a captured console log, or "".
+
+    Snakemake's own console output matters on POSIX, where `run:` jobs
+    run as spawned subprocesses: their exceptions print to the child's
+    stderr and never reach logger plugins (on Windows jobs run in
+    threads and the exception arrives as an `error` event instead).
+    The runner captures the console to a file so the problem pane can
+    show the tail either way.
+    """
+    path = Path(path)
+    if not path.exists():
+        return ""
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(max(0, size - 65536))
+        data = f.read()
+    return data.decode("utf-8", errors="replace")[-limit:]
+
+
 def read_events(path):
     """The JSON lines in the events file; [] when there is none (yet)."""
     path = Path(path)

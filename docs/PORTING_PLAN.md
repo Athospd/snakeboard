@@ -80,7 +80,11 @@ fail loudly on a broken event shape.
 
 *Status: done — `tests/browser_check.py` (both spike scenarios as
 assertions, self-managed servers on temp workflow copies) and
-`tests/test_integration_logger.py`; CI runs both.*
+`tests/test_integration_logger.py`; CI runs both. The integration
+test earned its keep immediately: on Linux, spawned `run:` jobs fail
+without any logger seeing the exception (POSIX spawns subprocesses;
+Windows runs threads in-process), so the runner now captures the
+console to `.snakeboard/console.log` for the problem pane.*
 
 ### Step 2 — In-process DAG API instead of spawning the CLI
 

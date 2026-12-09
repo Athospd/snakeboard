@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from snakeboard.events import idle_statuses, node_type, run_progress
+from snakeboard.events import console_tail, idle_statuses, node_type, run_progress
 
 
 class RunProgress(unittest.TestCase):
@@ -68,6 +68,20 @@ class IdleStatuses(unittest.TestCase):
         state = {"rules": {"forecast": rule("forecast", [])}}
         out = idle_statuses(state, {"forecast": {"job": {}, "detail": "x"}})
         self.assertEqual(out["forecast"], ("uptodate", ""))
+
+
+class ConsoleTail(unittest.TestCase):
+    def test_missing_file_is_empty(self):
+        self.assertEqual(console_tail("/nonexistent/console.log"), "")
+
+    def test_returns_only_the_tail(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "console.log"
+            p.write_text("x" * 10000 + "boom", encoding="utf-8")
+            tail = console_tail(p, limit=100)
+            self.assertEqual(len(tail), 100)
+            self.assertTrue(tail.endswith("boom"))
 
 
 if __name__ == "__main__":

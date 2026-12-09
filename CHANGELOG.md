@@ -9,6 +9,11 @@
   `tests/test_integration_logger.py` runs a real tiny workflow with
   `--logger snakeboard` and asserts the events the board folds. CI
   runs both (new `browser` job; Playwright is the `test` extra).
+- Found by the integration test on Linux CI: exceptions from spawned
+  `run:` jobs never reach logger plugins on POSIX (Windows runs jobs
+  in threads, so it saw them). The runner now captures Snakemake's
+  console to `.snakeboard/console.log`, and the problem pane shows
+  its tail under "Console".
 
 ## [0.1.0] - 2026-12-09
 

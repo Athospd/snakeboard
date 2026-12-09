@@ -74,7 +74,11 @@ Three pieces, mirroring the spike:
   see events).
 - **Runner** (`snakeboard/app.py`): wraps the `snakemake` process with
   `--keep-going`, and Stop = kill the process tree, then `--unlock`.
-  Runs are started with the logger plugin attached; no `-q`, ever.
+  Runs are started with the logger plugin attached; no `-q`, ever. Its
+  console output is captured to `<workflow>/.snakeboard/console.log`
+  (shown as the problem pane's tail): on POSIX, spawned `run:` jobs
+  print their exceptions to the child's stderr, which no logger plugin
+  sees — the capture is how that text reaches the board anyway.
 
 The board is a Shiny for Python app speaking the frozen front-end
 contract in [`docs/FRONTEND_CONTRACT.md`](docs/FRONTEND_CONTRACT.md),

@@ -103,8 +103,10 @@ class Runner:
     def __init__(self, workflow_dir, events_path, cores=2):
         self.workflow_dir = Path(workflow_dir)
         self.events_path = Path(events_path)
+        self.console_path = self.events_path.parent / "console.log"
         self.cores = cores
         self.process = None
+        self._console_file = None
 
     @property
     def busy(self):
@@ -122,8 +124,15 @@ class Runner:
             args += ["--forcerun", forcerun]
         # No -q: Snakemake applies quietness before logger handlers see
         # events, so -q would silence the plugin too.
+        # The console is captured, not discarded: on POSIX, spawned
+        # `run:` jobs print their exceptions to the child's stderr,
+        # which no logger plugin ever sees (events.console_tail).
+        if self._console_file is not None:
+            self._console_file.close()
+        self._console_file = open(self.console_path, "wb")
         self.process = subprocess.Popen(args, cwd=str(self.workflow_dir), env=env,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                        stdout=self._console_file,
+                                        stderr=subprocess.STDOUT)
 
     def stop(self):
         if not self.busy:
@@ -134,6 +143,9 @@ class Runner:
         else:
             self.process.terminate()
         self.process.wait()
+        if self._console_file is not None:
+            self._console_file.close()
+            self._console_file = None
         try:
             graph.run_snakemake(self.workflow_dir, "--unlock")
         except Exception:
@@ -267,9 +279,13 @@ def create_app(workflow_dir=None, events_path=None, cores=2):
             if name in errors():
                 e = errors()[name]
                 log = _read_lines(e["job"].get("log", []), workflow_dir)
-                return ui.div(ui.h6("Error", style="color:#C93312"),
-                              ui.pre(e.get("detail", e["job"].get("msg", ""))),
-                              ui.h6("Log"), ui.pre(log or "(no log)"))
+                parts = [ui.h6("Error", style="color:#C93312"),
+                         ui.pre(e.get("detail", e["job"].get("msg", ""))),
+                         ui.h6("Log"), ui.pre(log or "(no log)")]
+                tail = board_events.console_tail(runner.console_path)
+                if tail:
+                    parts += [ui.h6("Console"), ui.pre(tail)]
+                return ui.div(*parts)
             rule = state()["rules"].get(name)
             if rule is None:
                 return ui.p(f"Unknown rule {name}")

@@ -217,7 +217,9 @@ def scenario_a(browser, shots):
                      "the run has ended (board settled)", timeout=60)
             preview = dblclick_until(page, "forecast", "wind",
                                      "problem pane shows the exception and its log")
-            say("  problem pane: exception + log shown")
+            check("Console" in preview,
+                  f"problem pane shows the captured console tail, got: {preview[:300]!r}", page)
+            say("  problem pane: exception + log + console shown")
             shot(page, "a3-errored.png")
 
             preview = dblclick_until(page, "table", "sample", "table.csv previewed as a table")
