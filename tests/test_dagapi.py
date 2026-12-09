@@ -149,6 +149,14 @@ class FetchPlumbing(unittest.TestCase):
                 "log": [],
                 "params": {"factor": "3"},
                 "shellcmd": None,
+                "list": [
+                    {"wildcards": {"s": "a"}, "inputs": ["raw/a.txt"],
+                     "outputs": ["count/a.txt"], "params": {"factor": "3"},
+                     "log": [], "shellcmd": None},
+                    {"wildcards": {"s": "b"}, "inputs": ["raw/b.txt"],
+                     "outputs": ["count/b.txt"], "params": {"factor": "3"},
+                     "log": [], "shellcmd": None},
+                ],
             })
 
     def test_summary_failure_is_isolated(self):

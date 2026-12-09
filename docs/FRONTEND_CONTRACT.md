@@ -56,7 +56,16 @@ The same object for the first draw and every redraw:
 | input message to `<id>` | `{value: 0, configuration}`: redraw | `update_targetsboard()` |
 | `targetsboard:status` | `{id, nodes: [{id, type, target_status}], warnings?: [ids], branches?: {node: {total, done, errored}}}`. Only the listed nodes change. `branches: {}` clears all counts. | `update_targetsboard_status()` |
 | `targetsboard:options` | `{id, options: {only the changed ones}}` | `update_targetsboard_options()` |
-| `targetsboard:command` | `{id, command: "focus", node?}`; `"select", nodes`; `"fit_view", nodes?, padding, duration, max_zoom`; `"export_image", format: "png" or "svg"` | `update_targetsboard_focus()`, `update_targetsboard_selection()`, `targetsboard_fit_view()`, `targetsboard_export_image()` |
+| `targetsboard:command` | `{id, command: "focus", node?}`; `"select", nodes`; `"fit_view", nodes?, padding, duration, max_zoom`; `"export_image", format: "png" or "svg"`; `"unfold", pattern?, branches?, more?` (no pattern folds) | `update_targetsboard_focus()`, `update_targetsboard_selection()`, `targetsboard_fit_view()`, `targetsboard_export_image()`, the R board's unfold observer |
+
+Unfold (snakeboard, step 7): the widget's own *Branches* toolbar button
+on a pattern node reports `{action: "unfold", node, nodes}` through the
+usual node-action input (Escape/canvas-click reports `"fold"`); the
+host answers with the `unfold` command carrying
+`branches: [{name, position, status, label?}]` (status a node type,
+position the branch's 1-based index in the pattern's job order) and
+`more`, the count past the cap. No widget change was needed — the
+bundle already spoke this; only this host-side usage is new.
 
 Two host-side facts the contract does not state but the widget implies,
 both found by the spike: layout is client-side (send `{x: 0, y: 0}` and a
@@ -76,6 +85,7 @@ every node's settled status, or rules a Stop interrupted stay "running".
 | `<id>_layout` | `{direction, viewport, positions: {id: {x, y}}}` |
 | `<id>_viewport` | `{x, y, zoom}` after each pan or zoom |
 | `<id>_image` | `{format, data_url}` or `{format, error}`, in answer to `export_image` |
+| `<id>_branch_click` | `{pattern, position}` (event): a branch of the unfolded pattern |
 
 ## The vendored bundle
 

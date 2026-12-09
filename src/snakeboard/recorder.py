@@ -51,7 +51,8 @@ def build_record(started_at, ended_at, per_rule, errors, *,
         },
         "errors": {
             name: {"detail": e.get("detail", ""),
-                   "log": list(e["job"].get("log", []))}
+                   "log": list(e["job"].get("log", [])),
+                   "wildcards": e.get("wildcards") or {}}
             for name, e in errors.items()
         },
     }
@@ -95,7 +96,8 @@ def last_errors(records):
     return {
         name: {"job": {"log": list(info.get("log", [])),
                        "msg": info.get("detail", "")},
-               "detail": info.get("detail", "")}
+               "detail": info.get("detail", ""),
+               "wildcards": info.get("wildcards") or {}}
         for name, info in errors.items()
     }
 

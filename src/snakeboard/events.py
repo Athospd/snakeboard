@@ -61,6 +61,7 @@ def run_progress(events):
     {"job": event, "detail": text}.
     """
     rule_of, per_rule, errors = {}, {}, {}
+    wc_of = {}
     running = set()
     detail = None
     for e in events:
@@ -71,6 +72,7 @@ def run_progress(events):
                     per_rule[rule] = {"total": n, "done": 0, "errored": 0}
         elif ev == "job_info":
             rule_of[e["jobid"]] = e["rule_name"]
+            wc_of[e["jobid"]] = e.get("wildcards") or {}
             per_rule.setdefault(e["rule_name"], {"total": 1, "done": 0, "errored": 0})
             running.add(e["jobid"])
         elif ev == "job_finished":
@@ -84,12 +86,87 @@ def run_progress(events):
             per_rule.setdefault(rule, {"total": 1, "done": 0, "errored": 0})
             per_rule[rule]["errored"] += 1
             per_rule[rule]["done"] += 1
-            errors[rule] = {"job": e, "detail": detail or e.get("msg", "")}
+            errors[rule] = {"job": e, "detail": detail or e.get("msg", ""),
+                            "wildcards": wc_of.get(e.get("jobid")) or e.get("wildcards") or {}}
             detail = None
         elif ev == "error" and "RuleException" in e.get("msg", ""):
             detail = e["msg"]
     running_rules = {rule_of[j] for j in running if j in rule_of}
     return running_rules, per_rule, errors
+
+
+def _wc_key(wildcards):
+    return tuple(sorted((wildcards or {}).items()))
+
+
+def job_statuses(events):
+    """{(rule, wildcards_key): "running" | "done" | "errored"} for one run.
+
+    Replays the logger events by job id: job_info starts a job (its
+    wildcards name it), job_finished/job_error settle it (finished
+    names its job `job_id`, the others `jobid`).
+    """
+    by_jobid, out = {}, {}
+    for e in events:
+        ev = e.get("event")
+        if ev == "job_info":
+            key = (e["rule_name"], _wc_key(e.get("wildcards")))
+            by_jobid[e["jobid"]] = key
+            out[key] = "running"
+        elif ev == "job_finished":
+            key = by_jobid.get(e.get("job_id"))
+            if key:
+                out[key] = "done"
+        elif ev == "job_error":
+            key = by_jobid.get(e.get("jobid")) or (
+                e.get("rule_name"), _wc_key(e.get("wildcards")))
+            if key[0]:
+                out[key] = "errored"
+    return out
+
+
+def branch_list(rule, errors=None, live=None, cap=50):
+    """The widget's unfold payload for one rule: (branches, more).
+
+    Each branch is {name, position, status, label?}: position is the
+    job's 1-based index in the DAG's job order (how a branch click
+    identifies it), status a node type. Order: errored, running,
+    outdated, uptodate, then position — the R board's order. `live`
+    is job_statuses() during a run; `errors` is run_progress's or the
+    recorder's errors (wildcards may be absent in old records, in
+    which case the rule's pending jobs read as errored).
+    """
+    errors = errors or {}
+    live = live or {}
+    jobs = (rule.jobs_info or {}).get("list") or []
+    rows_by_output = {o["output_file"]: o for o in rule.outputs}
+    err = errors.get(rule.name) or {}
+    err_key = _wc_key(err.get("wildcards")) if err else None
+    branches = []
+    for idx, job in enumerate(jobs, start=1):
+        key = (rule.name, _wc_key(job.get("wildcards")))
+        label = ";".join(f"{k}={v}" for k, v in (job.get("wildcards") or {}).items()) or None
+        live_status = live.get(key)
+        rows = [rows_by_output.get(o) for o in job.get("outputs") or []]
+        all_ok = bool(rows) and all(r and r.get("status") == "ok" for r in rows)
+        if live_status == "errored" or (err and err_key and err_key == key[1]):
+            status = "errored"
+        elif live_status == "running":
+            status = "running"
+        elif live_status == "done" or all_ok:
+            status = "uptodate"
+        elif err and not err_key:
+            status = "errored"
+        else:
+            status = "outdated"
+        name = (job.get("outputs") or [None])[0] or label or f"{rule.name}[{idx}]"
+        branch = {"name": name, "position": idx, "status": status}
+        if label:
+            branch["label"] = label
+        branches.append(branch)
+    rank = {"errored": 0, "running": 1, "outdated": 2, "uptodate": 3}
+    branches.sort(key=lambda b: (rank[b["status"]], b["position"]))
+    return branches[:cap], max(0, len(branches) - cap)
 
 
 def idle_statuses(state, errors):

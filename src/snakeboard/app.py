@@ -298,8 +298,10 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
         runs = reactive.value(initial_records)
         was_busy = reactive.value(False)
         # what the side pane shows: ("details", rule) from a click
-        # (focus), ("value", rule) from a double-click
+        # (focus), ("value", rule) from a double-click,
+        # ("job", (pattern, position)) from a branch click
         pane = reactive.value(("details", None))
+        unfolded = reactive.value(None)
 
         def _widget_input(name):
             return getattr(input, name)() if name in input else None
@@ -396,6 +398,13 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
             action = payload.get("action")
             if not action:
                 return
+            if action == "fold":
+                unfolded.set(None)
+                return
+            if action == "unfold":
+                target = payload.get("node")
+                unfolded.set(None if unfolded() == target else target)
+                return
             nodes = payload.get("nodes") or (
                 [payload["node"]] if payload.get("node") else [])
             nodes = [n for n in nodes if n in state()["rules"]]
@@ -412,6 +421,33 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                     graph.run_snakemake(workflow_dir, "--unlock")
                 except Exception:
                     pass  # unlocking when not locked is Snakemake's call
+
+        @reactive.effect
+        @reactive.event(lambda: _widget_input("flow_branch_click"))
+        def _branch_clicked():
+            payload = _widget_input("flow_branch_click") or {}
+            if payload.get("pattern") and payload.get("position"):
+                pane.set(("job", (payload["pattern"], int(payload["position"]))))
+
+        @reactive.effect
+        async def _send_unfold():
+            # one pattern unfolded at a time; branches follow the run
+            # (live statuses while busy, summary + recorded errors after)
+            pattern = unfolded()
+            s = state()
+            msg = {"id": "flow", "command": "unfold"}
+            if pattern and pattern in s["rules"]:
+                events_now, busy = ticks()
+                if busy:
+                    _, _, live_errs = board_events.run_progress(events_now)
+                    branches, more = board_events.branch_list(
+                        s["rules"][pattern], live_errs,
+                        board_events.job_statuses(events_now))
+                else:
+                    branches, more = board_events.branch_list(
+                        s["rules"][pattern], errors(), {})
+                msg.update({"pattern": pattern, "branches": branches, "more": more})
+            await session.send_custom_message("targetsboard:command", msg)
 
         @render.code
         def info():
@@ -485,11 +521,56 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True):
                      for r in reversed(records[-8:])]
             return ui.div(ui.h6("Runs"), ui.tags.ul(*items))
 
+        def job_details(pattern, position, rule):
+            jobs = (rule.jobs_info or {}).get("list") or []
+            if not 1 <= position <= len(jobs):
+                return [ui.p("Unknown job.")]
+            job = jobs[position - 1]
+            events_now, busy = ticks()
+            if busy:
+                _, _, live_errs = board_events.run_progress(events_now)
+                branches, _ = board_events.branch_list(
+                    rule, live_errs, board_events.job_statuses(events_now))
+            else:
+                branches, _ = board_events.branch_list(rule, errors(), {})
+            status = next((b["status"] for b in branches
+                           if b["position"] == position), "outdated")
+            wildcards = job.get("wildcards") or {}
+            label = "; ".join(f"{k}={v}" for k, v in wildcards.items()) or f"job {position}"
+            parts = [ui.h6(f"{pattern} job — {label}"),
+                     ui.p(f"status: {status} (branch {position} of {len(jobs)})")]
+            if wildcards:
+                parts.append(ui.p("wildcards: " + ", ".join(
+                    f"{k}={v}" for k, v in wildcards.items())))
+            if job.get("inputs"):
+                parts.append(ui.p("inputs: " + ", ".join(job["inputs"])))
+            if job.get("outputs"):
+                parts.append(ui.p("outputs: " + ", ".join(job["outputs"])))
+            if job.get("params") is not None:
+                parts.append(ui.p("params: " + json.dumps(job["params"], default=str)))
+            if job.get("log"):
+                parts.append(ui.p("log: " + ", ".join(job["log"])))
+                log_text = _read_lines(job["log"][:1], workflow_dir)
+                if log_text:
+                    parts.append(ui.pre(log_text[:2000]))
+            if job.get("shellcmd"):
+                parts += [ui.h6("Shell command"), ui.pre(str(job["shellcmd"])[:1000])]
+            parts += [ui.h6("Rerun this rule (rebuilds this job too)"),
+                      ui.pre(graph.rerun_command(pattern, cores=runner.cores))]
+            return parts
+
         @render.ui
         def preview():
-            mode, name = pane()
-            if not name:
+            mode, target = pane()
+            if not target:
                 return ui.p("Click a rule for its details; double-click for its value.")
+            if mode == "job":
+                pattern, position = target
+                rule = state()["rules"].get(pattern)
+                if rule is None:
+                    return ui.p(f"Unknown rule {pattern}")
+                return ui.div(*job_details(pattern, position, rule))
+            name = target
             rule = state()["rules"].get(name)
             if rule is None:
                 return ui.p(f"Unknown rule {name}")

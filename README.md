@@ -84,7 +84,10 @@ Three pieces, mirroring the spike:
   and its downstream, via `--forcerun`), Invalidate (deletes the
   rule's outputs and their metadata), and Unlock; clicking a rule
   shows its details pane (inputs, outputs, params, wildcards, log,
-  and the rerun command), double-clicking its value or problem.
+  and the rerun command), double-clicking its value or problem. A
+  pattern rule's toolbar also unfolds it into its jobs (Branches
+  button; Escape folds again) — click a job for its own inputs,
+  outputs, params, log, and status, live during a run.
   Runs are started with the logger plugin attached; no `-q`, ever. Its
   console output is captured to `<workflow>/.snakeboard/console.log`
   (shown as the problem pane's tail): on POSIX, spawned `run:` jobs

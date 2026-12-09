@@ -248,6 +248,23 @@ def scenario_a(browser, shots):
                            " && document.getElementById('preview').innerText.includes('s=a')",
                      "focus shows count's details (inputs, wildcards)", timeout=20)
             say("  focus pane shows inputs/outputs/params/wildcards")
+
+            page.wait_for_selector(".tb-node-toolbar button[data-action='unfold']",
+                                   state="visible", timeout=15000)
+            page.click(".tb-node-toolbar button[data-action='unfold']")
+            wait_for(page, "document.querySelectorAll('.tb-branch').length === 3",
+                     "count unfolds into its 3 jobs", timeout=20)
+            labels = page.evaluate(
+                "Array.from(document.querySelectorAll('.tb-branch')).map(e => e.innerText)")
+            say("  branches shown:", labels)
+            page.locator(".tb-branch").first.click()
+            wait_for(page, "document.getElementById('preview').innerText.includes('wildcards: s=')",
+                     "a branch click shows that job's pane", timeout=20)
+            say("  branch click shows the job pane")
+            page.keyboard.press("Escape")
+            wait_for(page, "document.querySelector('.tb-branch') === null",
+                     "Escape folds the pattern again", timeout=20)
+            say("  Escape folds it back")
             shot(page, "a4-preview.png")
 
             snakefile = wf / "Snakefile"

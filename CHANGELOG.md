@@ -52,6 +52,14 @@
   sidebar lists recent runs, and on startup the last run's errors
   recolor the graph — a failed rule stays red with its log one
   double-click away across restarts. Browser scenario D proves it.
+- Step 7 of `docs/PORTING_PLAN.md`: job-level view. Pattern rules
+  unfold into their wildcard jobs using the widget's existing
+  unfold machinery (no widget change, no re-vendoring): per-job data
+  is extracted in the DAG wrapper, branch statuses come from the
+  summary, live logger events (by wildcards), and recorded errors —
+  ordered errored/running/outdated/uptodate, capped at 50 with a
+  `more` count. Clicking a branch shows that job's pane. The
+  contract doc records the unfold command and branch-click input.
 
 ## [0.1.0] - 2026-12-09
 

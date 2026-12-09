@@ -235,6 +235,18 @@ need a **widget** change — which means work in the R board's repository
 *Done when:* a many-wildcard rule can be unfolded, inspected per job,
 and folded back, in a browser check.
 
+*Status: done, host-side only — the widget already spoke unfold
+(the `unfold` command, Branches toolbar button, `branch_click`
+input), so no `srcjs/` change and no re-vendoring were needed; the
+usage is recorded in `docs/FRONTEND_CONTRACT.md` of this repo (an
+ADR 0006 wording refresh on the R side remains optional follow-up).
+Per-job entries (wildcards, inputs, outputs, params, log, shell
+command) are extracted in the wrapper; branch statuses layer live
+logger statuses (by wildcards) over recorded errors over the
+summary, ordered errored/running/outdated/uptodate and capped at
+50. Clicking a branch opens that job's pane; Escape or the button
+folds. Browser scenario A asserts unfold → inspect → fold.*
+
 ### Step 8 — Scale and robustness
 
 - **Background poller:** today the graph is read on launch, on Refresh,

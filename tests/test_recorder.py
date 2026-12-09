@@ -12,7 +12,7 @@ from snakeboard.recorder import (append_record, build_record, classify_outcome,
 PER_RULE = {"ok": {"total": 3, "done": 3, "errored": 0},
             "forecast": {"total": 1, "done": 0, "errored": 1}}
 ERRORS = {"forecast": {"job": {"log": ["logs/forecast.log"], "msg": "x"},
-                       "detail": "ValueError: wind"}}
+                       "detail": "ValueError: wind", "wildcards": {"s": "a"}}}
 
 
 class Classify(unittest.TestCase):
@@ -39,6 +39,7 @@ class RecordsRoundTrip(unittest.TestCase):
             self.assertEqual([r["outcome"] for r in records], ["errored", "succeeded"])
             self.assertEqual(records[0]["errors"]["forecast"]["log"],
                              ["logs/forecast.log"])
+            self.assertEqual(records[0]["errors"]["forecast"]["wildcards"], {"s": "a"})
             self.assertEqual(records[0]["rules"]["forecast"]["errored"], 1)
 
     def test_malformed_lines_are_skipped(self):
@@ -56,6 +57,7 @@ class LastErrors(unittest.TestCase):
         ]
         seeded = last_errors(records)
         self.assertEqual(seeded["forecast"]["detail"], "d1")
+        self.assertEqual(seeded["forecast"]["wildcards"], {})
         self.assertEqual(seeded["forecast"]["job"]["log"], ["a.log"])
 
     def test_latest_success_clears_errors(self):

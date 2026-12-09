@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from snakeboard.events import console_tail, idle_statuses, node_type, run_progress
+from snakeboard.events import (branch_list, console_tail, idle_statuses,
+                               job_statuses, node_type, run_progress)
 
 
 class RunProgress(unittest.TestCase):
@@ -90,6 +91,68 @@ class IdleStatuses(unittest.TestCase):
         state = {"rules": {"forecast": rule("forecast", [])}}
         out = idle_statuses(state, {"forecast": {"job": {}, "detail": "x"}})
         self.assertEqual(out["forecast"], ("uptodate", ""))
+
+
+class JobStatuses(unittest.TestCase):
+    def test_replay_by_wildcards(self):
+        events = [
+            {"event": "job_info", "jobid": 1, "rule_name": "count", "wildcards": {"s": "a"}},
+            {"event": "job_info", "jobid": 2, "rule_name": "count", "wildcards": {"s": "b"}},
+            {"event": "job_finished", "job_id": 1},
+            {"event": "job_error", "jobid": 2, "rule_name": "count"},
+            {"event": "job_info", "jobid": 3, "rule_name": "count", "wildcards": {"s": "c"}},
+        ]
+        self.assertEqual(job_statuses(events), {
+            ("count", (("s", "a"),)): "done",
+            ("count", (("s", "b"),)): "errored",
+            ("count", (("s", "c"),)): "running",
+        })
+
+    def test_run_progress_errors_carry_wildcards(self):
+        events = [
+            {"event": "job_info", "jobid": 2, "rule_name": "count", "wildcards": {"s": "b"}},
+            {"event": "job_error", "jobid": 2, "rule_name": "count", "msg": "bad"},
+        ]
+        _, _, errors = run_progress(events)
+        self.assertEqual(errors["count"]["wildcards"], {"s": "b"})
+
+
+def branch_rule():
+    rows = [{"output_file": f"count/{s}.txt",
+             "status": "ok" if s == "a" else "missing",
+             "plan": "no update" if s == "a" else "update pending"}
+            for s in "abcd"]
+    jobs = [{"wildcards": {"s": s}, "inputs": [f"raw/{s}.txt"],
+             "outputs": [f"count/{s}.txt"], "params": None, "log": [],
+             "shellcmd": None} for s in "abcd"]
+    return SimpleNamespace(name="count", outputs=rows,
+                           jobs_info={"list": jobs})
+
+
+class BranchList(unittest.TestCase):
+    def test_statuses_and_order(self):
+        errors = {"count": {"detail": "x", "job": {}, "wildcards": {"s": "d"}}}
+        live = {("count", (("s", "c"),)): "running"}
+        branches, more = branch_list(branch_rule(), errors, live)
+        self.assertEqual(more, 0)
+        by_pos = {b["position"]: b for b in branches}
+        self.assertEqual(by_pos[1]["status"], "uptodate")   # s=a, summary ok
+        self.assertEqual(by_pos[2]["status"], "outdated")   # s=b, missing
+        self.assertEqual(by_pos[3]["status"], "running")    # s=c, live
+        self.assertEqual(by_pos[4]["status"], "errored")    # s=d, error wildcards
+        self.assertEqual(by_pos[1]["label"], "s=a")
+        # display order: errored, running, outdated, uptodate
+        self.assertEqual([b["position"] for b in branches], [4, 3, 2, 1])
+
+    def test_cap_counts_the_rest(self):
+        rule = branch_rule()
+        rule.jobs_info = {"list": [
+            {"wildcards": {"s": str(i)}, "inputs": [], "outputs": [],
+             "params": None, "log": [], "shellcmd": None} for i in range(60)]}
+        rule.outputs = []
+        branches, more = branch_list(rule)
+        self.assertEqual(len(branches), 50)
+        self.assertEqual(more, 10)
 
 
 class ConsoleTail(unittest.TestCase):

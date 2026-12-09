@@ -137,18 +137,24 @@ def _extract_jobs(wf_api):
         for job in dag.jobs:
             info = jobs.setdefault(job.rule.name, {
                 "inputs": set(), "outputs": set(), "wildcards": [],
-                "log": set(), "params": None, "shellcmd": None})
-            for attr, key in (("input", "inputs"), ("output", "outputs"),
-                              ("log", "log")):
-                for value in getattr(job, attr, []) or []:
-                    info[key].add(str(value))
-            wildcards = {str(k): str(v) for k, v in dict(job.wildcards).items()}
-            if wildcards:
-                info["wildcards"].append(wildcards)
+                "log": set(), "params": None, "shellcmd": None, "list": []})
+            entry = {
+                "wildcards": {str(k): str(v) for k, v in dict(job.wildcards).items()},
+                "inputs": [str(v) for v in getattr(job, "input", []) or []],
+                "outputs": [str(v) for v in getattr(job, "output", []) or []],
+                "params": _normalize_params(getattr(job, "params", None)),
+                "log": [str(v) for v in getattr(job, "log", []) or []],
+                "shellcmd": str(job.shellcmd) if getattr(job, "shellcmd", None) else None,
+            }
+            info["list"].append(entry)
+            for key in ("inputs", "outputs", "log"):
+                info[key].update(entry[key])
+            if entry["wildcards"]:
+                info["wildcards"].append(entry["wildcards"])
             if info["params"] is None:
-                info["params"] = _normalize_params(getattr(job, "params", None))
-            if info["shellcmd"] is None and getattr(job, "shellcmd", None):
-                info["shellcmd"] = str(job.shellcmd)
+                info["params"] = entry["params"]
+            if info["shellcmd"] is None:
+                info["shellcmd"] = entry["shellcmd"]
         return {name: {**info,
                        "inputs": sorted(info["inputs"]),
                        "outputs": sorted(info["outputs"]),
