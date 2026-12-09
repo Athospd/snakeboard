@@ -93,13 +93,26 @@ class LoggerIntegration(unittest.TestCase):
             finished_ids = [e["job_id"] for e in events if e["event"] == "job_finished"]
             self.assertIn(ok_jobid, finished_ids)
 
-            # the exception arrives in an error event just before its job_error
-            err_at = next(i for i, e in enumerate(events)
-                          if e["event"] == "error" and "boom" in e.get("msg", ""))
+            # The exception text must reach the board. How it travels is
+            # platform-shaped: on Windows an `error` event carrying the
+            # RuleException arrives just before its job_error; on Linux
+            # the job_error's own message carries it. Either way,
+            # run_progress must surface "boom" as the rule's detail
+            # (asserted below), and a boom-carrying error event, when
+            # there is one, must precede the job_error.
             joberr_at = next(i for i, e in enumerate(events)
                              if e["event"] == "job_error" and e["rule_name"] == "bad")
-            self.assertLess(err_at, joberr_at)
             self.assertEqual(events[joberr_at].get("log"), ["bad.log"])
+            boom_at = [i for i, e in enumerate(events)
+                       if "boom" in str(e.get("msg", "")) or "boom" in str(e.get("exception", ""))]
+            self.assertTrue(
+                boom_at,
+                "no event carries the exception text; events were: " + repr([
+                    (e["event"], e.get("rule_name"), str(e.get("msg", ""))[:80])
+                    for e in events]))
+            error_at = [i for i in boom_at if events[i]["event"] == "error"]
+            if error_at:
+                self.assertLess(error_at[0], joberr_at)
 
             # and the board's own folding agrees with all of the above
             running, per_rule, errors = run_progress(events)
