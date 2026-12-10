@@ -1,0 +1,20 @@
+# snakeboard example: quarto-outputs — a report rule: Quarto if available, else the Python fallback
+# Try it:  snakeboard --workflow examples/quarto-outputs
+import sys
+
+PY = sys.executable
+
+
+rule all:
+    input:
+        "report.html",
+
+
+rule report:
+    input:
+        data="data.csv",
+        qmd="report.qmd",
+    output:
+        "report.html",
+    shell:
+        f'quarto render {{input.qmd}} --output-dir . || "{PY}" scripts/make_report.py {{input.data}} {{output}}'

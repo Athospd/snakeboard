@@ -1,0 +1,56 @@
+# snakeboard example: test-islands — disconnected components
+# Try it:  snakeboard --workflow examples/test-islands
+
+rule all:
+    input:
+        "x2.txt",
+        "y1.txt",
+        "z3.txt",
+
+
+rule x1:
+    output:
+        "x1.txt",
+    run:
+        open(output[0], "w").write("x1\n")
+
+
+rule x2:
+    input:
+        "x1.txt",
+    output:
+        "x2.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "x2\n")
+
+
+rule y1:
+    output:
+        "y1.txt",
+    run:
+        open(output[0], "w").write("y1\n")
+
+
+rule z1:
+    output:
+        "z1.txt",
+    run:
+        open(output[0], "w").write("z1\n")
+
+
+rule z2:
+    input:
+        "z1.txt",
+    output:
+        "z2.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "z2\n")
+
+
+rule z3:
+    input:
+        "z2.txt",
+    output:
+        "z3.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "z3\n")

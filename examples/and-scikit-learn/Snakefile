@@ -1,0 +1,16 @@
+# snakeboard example: and-scikit-learn — the tidymodels shape, in scikit-learn (needs scikit-learn installed)
+# Try it:  snakeboard --workflow examples/and-scikit-learn
+
+rule all:
+    input:
+        "metrics.json",
+
+
+rule train:
+    input:
+        "data.csv",
+    output:
+        model="model.pkl",
+        metrics="metrics.json",
+    script:
+        "scripts/train.py"

@@ -1,0 +1,33 @@
+# snakeboard example: test-scale-dynamic — the job set is decided mid-run by a checkpoint
+# Try it:  snakeboard --workflow examples/test-scale-dynamic
+
+def n_jobs():
+    return int(open(checkpoints.gen.get().output[0]).read())
+
+
+rule all:
+    input:
+        "agg.txt",
+
+
+checkpoint gen:
+    output:
+        "n.txt",
+    run:
+        open(output[0], "w").write("3\n")
+
+
+rule work:
+    output:
+        "work/{i}.txt",
+    run:
+        open(output[0], "w").write(wildcards.i + "\n")
+
+
+rule agg:
+    input:
+        lambda wc: expand("work/{i}.txt", i=range(1, n_jobs() + 1)),
+    output:
+        "agg.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input))

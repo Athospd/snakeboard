@@ -1,0 +1,112 @@
+# snakeboard example: test-chain — a long linear chain (layout levels)
+# Try it:  snakeboard --workflow examples/test-chain
+
+rule all:
+    input:
+        "step10.txt",
+
+
+rule step1:
+    output:
+        "step1.txt",
+    run:
+        open(output[0], "w").write("1\n")
+
+
+rule step2:
+    input:
+        "step1.txt",
+    output:
+        "step2.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "2\n")
+
+
+rule step3:
+    input:
+        "step2.txt",
+    output:
+        "step3.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "3\n")
+
+
+rule step4:
+    input:
+        "step3.txt",
+    output:
+        "step4.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "4\n")
+
+
+rule step5:
+    input:
+        "step4.txt",
+    output:
+        "step5.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "5\n")
+
+
+rule step6:
+    input:
+        "step5.txt",
+    output:
+        "step6.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "6\n")
+
+
+rule step7:
+    input:
+        "step6.txt",
+    output:
+        "step7.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "7\n")
+
+
+rule step8:
+    input:
+        "step7.txt",
+    output:
+        "step8.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "8\n")
+
+
+rule step9:
+    input:
+        "step8.txt",
+    output:
+        "step9.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "9\n")
+
+
+rule step10:
+    input:
+        "step9.txt",
+    output:
+        "step10.txt",
+    run:
+        with open(input[0]) as f:
+            text = f.read()
+        open(output[0], "w").write(text + "10\n")

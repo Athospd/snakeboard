@@ -1,0 +1,38 @@
+# snakeboard example: judicial — court decisions: parse branches -> SQLite -> an HTML index (fictitious decisions)
+# Try it:  snakeboard --workflow examples/judicial
+
+CNJS = ['1023456-50.2023.8.26.0100', '2045671-72.2023.8.26.0562', '3307812-92.2022.8.19.0001', '4410025-83.2023.8.19.0209', '5129834-22.2024.8.13.0024', '6238410-32.2023.8.13.0702', '7345129-84.2024.8.26.0100', '8051337-69.2022.8.26.0405']
+
+
+rule all:
+    input:
+        "report.html",
+
+
+rule parse:
+    input:
+        "decisions/{cnj}.txt",
+    output:
+        "chunks/{cnj}.json",
+    script:
+        "scripts/parse.py"
+
+
+rule build_db:
+    input:
+        processes="processes.csv",
+        schema="schema.sql",
+        chunks=expand("chunks/{cnj}.json", cnj=CNJS),
+    output:
+        "judicial.db",
+    script:
+        "scripts/build_db.py"
+
+
+rule report:
+    input:
+        db="judicial.db",
+    output:
+        "report.html",
+    script:
+        "scripts/report.py"

@@ -1,0 +1,98 @@
+# snakeboard example: test-dense-layers — wide, fully connected layers (L1 -> L2 -> L3)
+# Try it:  snakeboard --workflow examples/test-dense-layers
+
+rule all:
+    input:
+        "join.txt",
+
+
+rule l1_a:
+    input:
+        "seed.txt",
+    output:
+        "L1_a.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "a\n")
+
+
+rule l1_b:
+    input:
+        "seed.txt",
+    output:
+        "L1_b.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "b\n")
+
+
+rule l1_c:
+    input:
+        "seed.txt",
+    output:
+        "L1_c.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "c\n")
+
+
+rule l2_d:
+    input:
+        "L1_a.txt",
+        "L1_b.txt",
+        "L1_c.txt",
+    output:
+        "L2_d.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input) + "d\n")
+
+
+rule l2_e:
+    input:
+        "L1_a.txt",
+        "L1_b.txt",
+        "L1_c.txt",
+    output:
+        "L2_e.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input) + "e\n")
+
+
+rule l2_f:
+    input:
+        "L1_a.txt",
+        "L1_b.txt",
+        "L1_c.txt",
+    output:
+        "L2_f.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input) + "f\n")
+
+
+rule l3_g:
+    input:
+        "L2_d.txt",
+        "L2_e.txt",
+        "L2_f.txt",
+    output:
+        "L3_g.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input) + "g\n")
+
+
+rule l3_h:
+    input:
+        "L2_d.txt",
+        "L2_e.txt",
+        "L2_f.txt",
+    output:
+        "L3_h.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input) + "h\n")
+
+
+rule join:
+    input:
+        "L3_g.txt",
+        "L3_h.txt",
+    output:
+        "join.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input))

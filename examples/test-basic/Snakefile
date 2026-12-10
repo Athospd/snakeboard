@@ -1,0 +1,22 @@
+# snakeboard example: test-basic — the minimal chain: a -> b
+# Try it:  snakeboard --workflow examples/test-basic
+
+rule all:
+    input:
+        "b.txt",
+
+
+rule make_a:
+    output:
+        "a.txt",
+    run:
+        open(output[0], "w").write("a\n")
+
+
+rule make_b:
+    input:
+        "a.txt",
+    output:
+        "b.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read().upper())

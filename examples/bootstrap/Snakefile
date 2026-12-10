@@ -1,0 +1,32 @@
+# snakeboard example: bootstrap — resampling over a wildcard grid (20 bootstraps), then the mean
+# Try it:  snakeboard --workflow examples/bootstrap
+
+rule all:
+    input:
+        "summary.txt",
+
+
+rule boot:
+    input:
+        "data.csv",
+    output:
+        "boot/{b}.txt",
+    run:
+        import csv, random
+        vals = [float(r["value"]) for r in csv.DictReader(open(input[0], newline=""))]
+        rng = random.Random(1000 + int(wildcards.b))
+        sample = [rng.choice(vals) for _ in vals]
+        open(output[0], "w").write(f"{sum(sample) / len(sample)}\n")
+
+
+rule agg:
+    input:
+        expand("boot/{b}.txt", b=range(1, 21)),
+    output:
+        "summary.txt",
+    run:
+        means = [float(open(f).read()) for f in input]
+        mu = sum(means) / len(means)
+        se = (sum((m - mu) ** 2 for m in means) / (len(means) - 1)) ** 0.5
+        open(output[0], "w").write(
+            f"bootstrap_mean={mu:.4f} se={se:.4f} n={len(means)}\n")

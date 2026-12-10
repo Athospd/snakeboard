@@ -1,0 +1,34 @@
+# snakeboard example: test-failing-run — a run where a job errors mid-way
+# Try it:  snakeboard --workflow examples/test-failing-run
+
+rule all:
+    input:
+        "never.txt",
+
+
+rule ok:
+    output:
+        "ok.txt",
+    run:
+        open(output[0], "w").write("ok\n")
+
+
+rule bad:
+    input:
+        "ok.txt",
+    output:
+        "bad.txt",
+    log:
+        "logs/bad.log",
+    run:
+        open(log[0], "w").write("about to fail\n")
+        raise RuntimeError("boom in bad")
+
+
+rule never:
+    input:
+        "bad.txt",
+    output:
+        "never.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read())

@@ -1,0 +1,6 @@
+---
+title: "Air quality"
+format: html
+---
+
+Mean ozone by the numbers (see report.html).

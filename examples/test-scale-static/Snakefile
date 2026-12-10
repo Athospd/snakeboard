@@ -1,0 +1,1005 @@
+# snakeboard example: test-scale-static — many rules (60, in 6 dense layers); the board renders only what's in view
+# Try it:  snakeboard --workflow examples/test-scale-static
+
+rule all:
+    input:
+        "L6_00.txt",
+        "L6_01.txt",
+        "L6_02.txt",
+        "L6_03.txt",
+        "L6_04.txt",
+        "L6_05.txt",
+        "L6_06.txt",
+        "L6_07.txt",
+        "L6_08.txt",
+        "L6_09.txt",
+
+
+rule l1_00:
+    input:
+        "seed.txt",
+    output:
+        "L1_00.txt",
+    run:
+        open(output[0], "w").write("L1_00\n")
+
+
+rule l1_01:
+    input:
+        "seed.txt",
+    output:
+        "L1_01.txt",
+    run:
+        open(output[0], "w").write("L1_01\n")
+
+
+rule l1_02:
+    input:
+        "seed.txt",
+    output:
+        "L1_02.txt",
+    run:
+        open(output[0], "w").write("L1_02\n")
+
+
+rule l1_03:
+    input:
+        "seed.txt",
+    output:
+        "L1_03.txt",
+    run:
+        open(output[0], "w").write("L1_03\n")
+
+
+rule l1_04:
+    input:
+        "seed.txt",
+    output:
+        "L1_04.txt",
+    run:
+        open(output[0], "w").write("L1_04\n")
+
+
+rule l1_05:
+    input:
+        "seed.txt",
+    output:
+        "L1_05.txt",
+    run:
+        open(output[0], "w").write("L1_05\n")
+
+
+rule l1_06:
+    input:
+        "seed.txt",
+    output:
+        "L1_06.txt",
+    run:
+        open(output[0], "w").write("L1_06\n")
+
+
+rule l1_07:
+    input:
+        "seed.txt",
+    output:
+        "L1_07.txt",
+    run:
+        open(output[0], "w").write("L1_07\n")
+
+
+rule l1_08:
+    input:
+        "seed.txt",
+    output:
+        "L1_08.txt",
+    run:
+        open(output[0], "w").write("L1_08\n")
+
+
+rule l1_09:
+    input:
+        "seed.txt",
+    output:
+        "L1_09.txt",
+    run:
+        open(output[0], "w").write("L1_09\n")
+
+
+rule l2_00:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_00.txt",
+    run:
+        open(output[0], "w").write("L2_00\n")
+
+
+rule l2_01:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_01.txt",
+    run:
+        open(output[0], "w").write("L2_01\n")
+
+
+rule l2_02:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_02.txt",
+    run:
+        open(output[0], "w").write("L2_02\n")
+
+
+rule l2_03:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_03.txt",
+    run:
+        open(output[0], "w").write("L2_03\n")
+
+
+rule l2_04:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_04.txt",
+    run:
+        open(output[0], "w").write("L2_04\n")
+
+
+rule l2_05:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_05.txt",
+    run:
+        open(output[0], "w").write("L2_05\n")
+
+
+rule l2_06:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_06.txt",
+    run:
+        open(output[0], "w").write("L2_06\n")
+
+
+rule l2_07:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_07.txt",
+    run:
+        open(output[0], "w").write("L2_07\n")
+
+
+rule l2_08:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_08.txt",
+    run:
+        open(output[0], "w").write("L2_08\n")
+
+
+rule l2_09:
+    input:
+        "L1_00.txt",
+        "L1_01.txt",
+        "L1_02.txt",
+        "L1_03.txt",
+        "L1_04.txt",
+        "L1_05.txt",
+        "L1_06.txt",
+        "L1_07.txt",
+        "L1_08.txt",
+        "L1_09.txt",
+    output:
+        "L2_09.txt",
+    run:
+        open(output[0], "w").write("L2_09\n")
+
+
+rule l3_00:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_00.txt",
+    run:
+        open(output[0], "w").write("L3_00\n")
+
+
+rule l3_01:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_01.txt",
+    run:
+        open(output[0], "w").write("L3_01\n")
+
+
+rule l3_02:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_02.txt",
+    run:
+        open(output[0], "w").write("L3_02\n")
+
+
+rule l3_03:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_03.txt",
+    run:
+        open(output[0], "w").write("L3_03\n")
+
+
+rule l3_04:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_04.txt",
+    run:
+        open(output[0], "w").write("L3_04\n")
+
+
+rule l3_05:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_05.txt",
+    run:
+        open(output[0], "w").write("L3_05\n")
+
+
+rule l3_06:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_06.txt",
+    run:
+        open(output[0], "w").write("L3_06\n")
+
+
+rule l3_07:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_07.txt",
+    run:
+        open(output[0], "w").write("L3_07\n")
+
+
+rule l3_08:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_08.txt",
+    run:
+        open(output[0], "w").write("L3_08\n")
+
+
+rule l3_09:
+    input:
+        "L2_00.txt",
+        "L2_01.txt",
+        "L2_02.txt",
+        "L2_03.txt",
+        "L2_04.txt",
+        "L2_05.txt",
+        "L2_06.txt",
+        "L2_07.txt",
+        "L2_08.txt",
+        "L2_09.txt",
+    output:
+        "L3_09.txt",
+    run:
+        open(output[0], "w").write("L3_09\n")
+
+
+rule l4_00:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_00.txt",
+    run:
+        open(output[0], "w").write("L4_00\n")
+
+
+rule l4_01:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_01.txt",
+    run:
+        open(output[0], "w").write("L4_01\n")
+
+
+rule l4_02:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_02.txt",
+    run:
+        open(output[0], "w").write("L4_02\n")
+
+
+rule l4_03:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_03.txt",
+    run:
+        open(output[0], "w").write("L4_03\n")
+
+
+rule l4_04:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_04.txt",
+    run:
+        open(output[0], "w").write("L4_04\n")
+
+
+rule l4_05:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_05.txt",
+    run:
+        open(output[0], "w").write("L4_05\n")
+
+
+rule l4_06:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_06.txt",
+    run:
+        open(output[0], "w").write("L4_06\n")
+
+
+rule l4_07:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_07.txt",
+    run:
+        open(output[0], "w").write("L4_07\n")
+
+
+rule l4_08:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_08.txt",
+    run:
+        open(output[0], "w").write("L4_08\n")
+
+
+rule l4_09:
+    input:
+        "L3_00.txt",
+        "L3_01.txt",
+        "L3_02.txt",
+        "L3_03.txt",
+        "L3_04.txt",
+        "L3_05.txt",
+        "L3_06.txt",
+        "L3_07.txt",
+        "L3_08.txt",
+        "L3_09.txt",
+    output:
+        "L4_09.txt",
+    run:
+        open(output[0], "w").write("L4_09\n")
+
+
+rule l5_00:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_00.txt",
+    run:
+        open(output[0], "w").write("L5_00\n")
+
+
+rule l5_01:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_01.txt",
+    run:
+        open(output[0], "w").write("L5_01\n")
+
+
+rule l5_02:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_02.txt",
+    run:
+        open(output[0], "w").write("L5_02\n")
+
+
+rule l5_03:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_03.txt",
+    run:
+        open(output[0], "w").write("L5_03\n")
+
+
+rule l5_04:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_04.txt",
+    run:
+        open(output[0], "w").write("L5_04\n")
+
+
+rule l5_05:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_05.txt",
+    run:
+        open(output[0], "w").write("L5_05\n")
+
+
+rule l5_06:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_06.txt",
+    run:
+        open(output[0], "w").write("L5_06\n")
+
+
+rule l5_07:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_07.txt",
+    run:
+        open(output[0], "w").write("L5_07\n")
+
+
+rule l5_08:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_08.txt",
+    run:
+        open(output[0], "w").write("L5_08\n")
+
+
+rule l5_09:
+    input:
+        "L4_00.txt",
+        "L4_01.txt",
+        "L4_02.txt",
+        "L4_03.txt",
+        "L4_04.txt",
+        "L4_05.txt",
+        "L4_06.txt",
+        "L4_07.txt",
+        "L4_08.txt",
+        "L4_09.txt",
+    output:
+        "L5_09.txt",
+    run:
+        open(output[0], "w").write("L5_09\n")
+
+
+rule l6_00:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_00.txt",
+    run:
+        open(output[0], "w").write("L6_00\n")
+
+
+rule l6_01:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_01.txt",
+    run:
+        open(output[0], "w").write("L6_01\n")
+
+
+rule l6_02:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_02.txt",
+    run:
+        open(output[0], "w").write("L6_02\n")
+
+
+rule l6_03:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_03.txt",
+    run:
+        open(output[0], "w").write("L6_03\n")
+
+
+rule l6_04:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_04.txt",
+    run:
+        open(output[0], "w").write("L6_04\n")
+
+
+rule l6_05:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_05.txt",
+    run:
+        open(output[0], "w").write("L6_05\n")
+
+
+rule l6_06:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_06.txt",
+    run:
+        open(output[0], "w").write("L6_06\n")
+
+
+rule l6_07:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_07.txt",
+    run:
+        open(output[0], "w").write("L6_07\n")
+
+
+rule l6_08:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_08.txt",
+    run:
+        open(output[0], "w").write("L6_08\n")
+
+
+rule l6_09:
+    input:
+        "L5_00.txt",
+        "L5_01.txt",
+        "L5_02.txt",
+        "L5_03.txt",
+        "L5_04.txt",
+        "L5_05.txt",
+        "L5_06.txt",
+        "L5_07.txt",
+        "L5_08.txt",
+        "L5_09.txt",
+    output:
+        "L6_09.txt",
+    run:
+        open(output[0], "w").write("L6_09\n")

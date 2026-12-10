@@ -1,0 +1,30 @@
+# snakeboard example: randomly-breaking — one sample's branch breaks (seeded per sample, so tests are deterministic)
+# Try it:  snakeboard --workflow examples/randomly-breaking
+
+SAMPLES = ["s5", "s7", "flaky"]
+
+
+rule all:
+    input:
+        "agg.txt",
+
+
+rule work:
+    output:
+        "work/{s}.txt",
+    run:
+        import random
+        # the targetsboard original breaks a branch at random; here the
+        # draw is seeded per sample so the breakage is reproducible
+        if random.Random(sum(wildcards.s.encode())).random() < 0.5:
+            raise RuntimeError(f"sample {wildcards.s} broke")
+        open(output[0], "w").write(wildcards.s + "\n")
+
+
+rule agg:
+    input:
+        expand("work/{s}.txt", s=SAMPLES),
+    output:
+        "agg.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input))

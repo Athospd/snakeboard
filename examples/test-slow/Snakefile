@@ -1,0 +1,33 @@
+# snakeboard example: test-slow — slow rules: watch them live, or Stop mid-run
+# Try it:  snakeboard --workflow examples/test-slow
+
+rule all:
+    input:
+        "after.txt",
+
+
+rule quick:
+    output:
+        "q.txt",
+    run:
+        open(output[0], "w").write("quick\n")
+
+
+rule slow:
+    input:
+        "q.txt",
+    output:
+        "slow.txt",
+    run:
+        import time
+        time.sleep(6)
+        open(output[0], "w").write(open(input[0]).read())
+
+
+rule after:
+    input:
+        "slow.txt",
+    output:
+        "after.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read())

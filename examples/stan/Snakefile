@@ -1,0 +1,18 @@
+# snakeboard example: stan — the eight schools, centred parameterisation (needs CmdStan via cmdstanpy)
+# Try it:  snakeboard --workflow examples/stan
+
+rule all:
+    input:
+        "diag_centered.txt",
+
+
+rule fit_centered:
+    input:
+        model="schools_centered.stan",
+        data="data.json",
+    output:
+        exe="fit_centered",
+        summary="summary_centered.csv",
+        diag="diag_centered.txt",
+    script:
+        "scripts/fit.py"

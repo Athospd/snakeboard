@@ -1,0 +1,86 @@
+# snakeboard example: preview-gallery — one output of every previewable kind
+# Try it:  snakeboard --workflow examples/preview-gallery
+
+rule all:
+    input:
+        "table.csv",
+        "table.tsv",
+        "data.json",
+        "notes.txt",
+        "big.txt",
+        "plot.png",
+        "page.html",
+        "blob.bin",
+        "logged.txt",
+
+
+rule table_csv:
+    output:
+        "table.csv",
+    run:
+        open(output[0], "w", newline="").write(
+            'name,note\n"a,b","he said ""hi"""\nb,plain\n')
+
+
+rule table_tsv:
+    output:
+        "table.tsv",
+    run:
+        open(output[0], "w").write("sample\tvalue\na\t1\nb\t2\n")
+
+
+rule data_json:
+    output:
+        "data.json",
+    run:
+        import json
+        open(output[0], "w").write(json.dumps({"a": 1, "b": [1, 2]}))
+
+
+rule notes:
+    output:
+        "notes.txt",
+    run:
+        open(output[0], "w").write("plain text, short enough to read whole\n")
+
+
+rule big:
+    output:
+        "big.txt",
+    run:
+        open(output[0], "w").write("x" * 9000 + "END")
+
+
+rule plot:
+    output:
+        "plot.png",
+    run:
+        import base64
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
+        open(output[0], "wb").write(png)
+
+
+rule page:
+    output:
+        "page.html",
+    run:
+        open(output[0], "w").write(
+            "<html><body><h1>gallery</h1><p>html previews sandboxed</p></body></html>")
+
+
+rule blob:
+    output:
+        "blob.bin",
+    run:
+        open(output[0], "wb").write(bytes(range(256)))
+
+
+rule logged:
+    output:
+        "logged.txt",
+    log:
+        "logs/logged.log",
+    run:
+        open(log[0], "w").write("a log file, previewed as text\n")
+        open(output[0], "w").write("logged\n")

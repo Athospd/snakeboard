@@ -1,0 +1,15 @@
+# snakeboard example: long-run — one very long job: Stop it, restart the board, the run is remembered
+# Try it:  snakeboard --workflow examples/long-run
+
+rule all:
+    input:
+        "long.txt",
+
+
+rule long:
+    output:
+        "long.txt",
+    run:
+        import time
+        time.sleep(120)
+        open(output[0], "w").write("done\n")

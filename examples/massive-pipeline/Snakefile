@@ -1,0 +1,31 @@
+# snakeboard example: massive-pipeline — 300 jobs in one pattern rule (unfold caps at 50 branches)
+# Try it:  snakeboard --workflow examples/massive-pipeline
+
+GROUPS = [f"g{i}" for i in range(1, 11)]
+ITEMS = range(1, 31)
+
+
+rule all:
+    input:
+        expand("groups/{g}.txt", g=GROUPS),
+
+
+rule job:
+    input:
+        "seed.txt",
+    output:
+        "jobs/{g}_{i}.txt",
+    run:
+        import shutil
+        shutil.copyfile(input[0], output[0])
+
+
+rule group:
+    input:
+        lambda wc: expand("jobs/{g}_{i}.txt", g=[wc.g], i=ITEMS),
+    output:
+        "groups/{g}.txt",
+    run:
+        with open(output[0], "w") as out:
+            for f in input:
+                out.write(open(f).read())

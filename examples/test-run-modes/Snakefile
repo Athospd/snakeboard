@@ -1,0 +1,50 @@
+# snakeboard example: test-run-modes — run modes: Run all vs Run this rule (rule + downstream)
+# Try it:  snakeboard --workflow examples/test-run-modes
+
+rule all:
+    input:
+        "extra.txt",
+
+
+rule base:
+    output:
+        "base.txt",
+    run:
+        open(output[0], "w").write("base\n")
+
+
+rule left:
+    input:
+        "base.txt",
+    output:
+        "left.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "left\n")
+
+
+rule right:
+    input:
+        "base.txt",
+    output:
+        "right.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "right\n")
+
+
+rule join:
+    input:
+        "left.txt",
+        "right.txt",
+    output:
+        "join.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input))
+
+
+rule extra:
+    input:
+        "join.txt",
+    output:
+        "extra.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read() + "extra\n")

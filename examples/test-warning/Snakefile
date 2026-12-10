@@ -1,0 +1,25 @@
+# snakeboard example: test-warning — a rule that succeeds with warnings in its log
+# Try it:  snakeboard --workflow examples/test-warning
+
+rule all:
+    input:
+        "out.txt",
+
+
+rule warn:
+    output:
+        "warn.txt",
+    log:
+        "logs/warn.log",
+    run:
+        open(log[0], "w").write("WARNING: column 'wind' missing, filled with 0\n")
+        open(output[0], "w").write("filled\n")
+
+
+rule out:
+    input:
+        "warn.txt",
+    output:
+        "out.txt",
+    run:
+        open(output[0], "w").write(open(input[0]).read())

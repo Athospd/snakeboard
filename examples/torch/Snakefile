@@ -1,0 +1,14 @@
+# snakeboard example: torch — a tiny PyTorch training rule (needs torch installed)
+# Try it:  snakeboard --workflow examples/torch
+
+rule all:
+    input:
+        "loss.txt",
+
+
+rule train:
+    output:
+        model="model.pt",
+        loss="loss.txt",
+    script:
+        "scripts/train.py"

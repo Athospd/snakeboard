@@ -1,0 +1,25 @@
+# snakeboard example: database — SQLite in and out: import a CSV, query the five most efficient cars
+# Try it:  snakeboard --workflow examples/database
+
+rule all:
+    input:
+        "top_cars.txt",
+
+
+rule import_db:
+    input:
+        "cars.csv",
+    output:
+        "cars.db",
+    script:
+        "scripts/import_db.py"
+
+
+rule query_db:
+    input:
+        db="cars.db",
+        sql="top_cars.sql",
+    output:
+        "top_cars.txt",
+    script:
+        "scripts/query_db.py"

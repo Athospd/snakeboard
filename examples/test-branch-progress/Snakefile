@@ -1,0 +1,27 @@
+# snakeboard example: test-branch-progress — a pattern rule whose branches count up live
+# Try it:  snakeboard --workflow examples/test-branch-progress
+
+SAMPLES = ["a", "b", "c", "d"]
+
+
+rule all:
+    input:
+        "agg.txt",
+
+
+rule work:
+    output:
+        "work/{s}.txt",
+    run:
+        import time
+        time.sleep({"a": 0, "b": 1, "c": 2, "d": 3}[wildcards.s])
+        open(output[0], "w").write(wildcards.s + "\n")
+
+
+rule agg:
+    input:
+        expand("work/{s}.txt", s=SAMPLES),
+    output:
+        "agg.txt",
+    run:
+        open(output[0], "w").write("".join(open(f).read() for f in input))

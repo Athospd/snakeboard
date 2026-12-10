@@ -1,0 +1,30 @@
+# snakeboard example: test-problems — two problems at once: a Python exception and a shell failure
+# Try it:  snakeboard --workflow examples/test-problems
+import sys
+
+PY = sys.executable
+
+
+rule all:
+    input:
+        "bad_python.txt",
+        "bad_shell.txt",
+
+
+rule bad_python:
+    output:
+        "bad_python.txt",
+    log:
+        "logs/bad_python.log",
+    run:
+        open(log[0], "w").write("exploding now\n")
+        raise ValueError("bad python exploded")
+
+
+rule bad_shell:
+    output:
+        "bad_shell.txt",
+    log:
+        "logs/bad_shell.log",
+    shell:
+        f'"{PY}" scripts/fail.py {{log}}'

@@ -1,0 +1,42 @@
+# snakeboard example: stan-demo — eight schools: centred vs non-centred, side by side (needs CmdStan via cmdstanpy)
+# Try it:  snakeboard --workflow examples/stan-demo
+
+rule all:
+    input:
+        "compare.txt",
+
+
+rule fit_centered:
+    input:
+        model="schools_centered.stan",
+        data="data.json",
+    output:
+        exe="fit_centered",
+        summary="summary_centered.csv",
+        diag="diag_centered.txt",
+    script:
+        "scripts/fit.py"
+
+
+rule fit_noncentered:
+    input:
+        model="schools_noncentered.stan",
+        data="data.json",
+    output:
+        exe="fit_noncentered",
+        summary="summary_noncentered.csv",
+        diag="diag_noncentered.txt",
+    script:
+        "scripts/fit.py"
+
+
+rule compare:
+    input:
+        "diag_centered.txt",
+        "diag_noncentered.txt",
+    output:
+        "compare.txt",
+    run:
+        open(output[0], "w").write(
+            "centered: " + open(input[0]).read()
+            + "noncentred: " + open(input[1]).read())

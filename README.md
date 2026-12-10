@@ -121,6 +121,33 @@ shows recent outcomes (errored / stopped / crashed / succeeded).
 - `examples/wildcards-workflow` — 4 samples × 3 conditions; unfold
   `process` into its 12 jobs.
 
+Ported from the R board's example set (`inst/examples/pipelines/` in
+targetsboard), one stage per board feature — each runs under
+`snakeboard --workflow examples/<name>`, and each is executed by
+`tests/test_examples_port.py`:
+
+- Shapes: `test-basic` (minimal chain); `test-chain` (10 levels);
+  `test-islands` (disconnected components); `test-dense-layers`
+  (fully connected L1→L2→L3); `test-branch-progress` (branch counts
+  live); `test-failing-run` (a job errors mid-run); `test-problems`
+  (Python exception + shell failure side by side); `test-warning`
+  (succeeds with warnings in the log); `test-slow` (Stop mid-run);
+  `test-run-modes` (Run all vs Run this rule); `test-scale-static`
+  (60 rules in 6 dense layers); `test-scale-dynamic` (a checkpoint
+  decides the job count mid-run); `massive-pipeline` (300 jobs, one
+  pattern rule); `long-run` (one 120 s job); `randomly-breaking`
+  (one sample's branch breaks).
+- Showcases: `preview-gallery` (CSV/TSV/JSON/text/big text/image/
+  HTML/binary/log — every preview kind); `airquality` (clean → stats
+  → chart → report); `bootstrap` (20 resamples over a wildcard grid);
+  `database` (CSV → SQLite → the top-5 query); `quarto-outputs`
+  (Quarto if present, Python fallback otherwise);
+  `train-test-report` (split → least squares → RMSE → HTML report);
+  `judicial` (court decisions → chunks → SQLite → HTML index).
+- Integrations (optional dependencies, tests skip when absent):
+  `and-scikit-learn`, `torch`, `stan`, `stan-demo` (eight schools,
+  centred vs non-centred, via CmdStan).
+
 Recorded takes of the board on these workflows live in
 [`demo/`](demo/README.md) (GIFs on the `media` branch), including the
 [walkthrough video](https://github.com/Athospd/snakeboard/blob/media/demo/walkthrough.mp4).

@@ -1,0 +1,27 @@
+# snakeboard example: train-test-report — split -> least squares -> RMSE -> an HTML report
+# Try it:  snakeboard --workflow examples/train-test-report
+
+rule all:
+    input:
+        "report.html",
+
+
+rule split:
+    input:
+        "data.csv",
+    output:
+        train="train.csv",
+        test="test.csv",
+    script:
+        "scripts/split.py"
+
+
+rule fit_report:
+    input:
+        train="train.csv",
+        test="test.csv",
+    output:
+        metrics="metrics.json",
+        report="report.html",
+    script:
+        "scripts/fit_report.py"
