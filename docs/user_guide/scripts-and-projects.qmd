@@ -1,0 +1,29 @@
+---
+title: "Scripts, projects and your editor"
+---
+
+In snakeboard, a **folder is the workflow**: the board serves the
+`Snakefile` in the folder you launch it in (or `--workflow` points at),
+watches that Snakefile as you edit it beside the open board, and keeps
+its state (`.snakeboard/`) in the same folder. There is no project
+registry and no in-board script switcher — Snakemake's unit of
+switching is the working directory, so switching pipelines means
+launching the board on the other folder.
+
+That keeps the editor loop frictionless: edit the Snakefile, and
+statuses, specific rerun reasons, and recorded provenance update on
+their own. A checkpoint finishing mid-run rebuilds the graph live —
+jobs it discovers appear without any reload.
+
+Several boards at once are fine and recorded: each workflow folder
+remembers which board serves it (`.snakeboard/board.json`), and
+`snakeboard state` in a folder tells you whether a board is alive
+there and on which URL — never start a second board on the same
+workflow just to be sure. Ports default to 8765 and increment as
+lower free ports are taken by other processes; pin one with
+`--port` when scripting around it.
+
+Environment defaults for shared launch scripts:
+`$SNAKEBOARD_WORKFLOW` picks the folder when `--workflow` is absent,
+and `$SNAKEBOARD_EVENTS` overrides the events file path. (See
+[Options](options.qmd) for the full list.)

@@ -1,0 +1,40 @@
+---
+title: "Reproduce and debug a rule"
+---
+
+When a job fails, the problem pane and `snakeboard state` hand you the
+same reproduction kit:
+
+- the exception (and, on POSIX, the captured console tail — spawned
+  `run:` jobs print exceptions to their child stderr, which no logger
+  plugin ever sees; the board captures the console to
+  `.snakeboard/console.log` for exactly this),
+- the job's log file(s),
+- the shell command, for shell rules,
+- and a copyable one-rule rerun command:
+
+```sh
+snakemake --cores 2 --keep-going --forcerun <rule>
+```
+
+That command rebuilds the rule and everything downstream of it.
+**Never add `--until` to it.** In Snakemake 9.27, provenance triggers
+are ignored for `--until` targets, so `--forcerun <rule> --until
+<outputs>` silently runs zero jobs and exits successfully — the worst
+failure mode, because it looks like a run happened. The board's own
+rerun commands deliberately omit `--until` for this reason; if you
+write the combination by hand (or copy it from a blog post), check
+the job count in the output before trusting it.
+
+To debug interactively, run that command with the rule's inputs
+already on disk (they are — the failed run produced everything
+upstream), or add your own breakpoints/print statements to the rule's
+`run:`/`script:` body and rerun the one rule. The recorded provenance
+next to each output (params and code *as built*, inputs, duration,
+shell command — from `.snakemake/metadata/`) is the "before" picture
+when you need to prove what the last successful build actually ran.
+
+One more non-obvious trap: never add `-q`/`--quiet` to a run you want
+the board to watch. Quietness is applied before logger plugins see
+events, so it silences the live view with it. The full trap list
+lives in the [/snakeboard skill's gotchas](claude-code.qmd).

@@ -1,0 +1,26 @@
+---
+title: "Finding your way in a large graph"
+---
+
+Refreshing is in-process: rule graph and summary together cost ~0.1 s
+on a small workflow after a one-off ~1 s import (the sidebar shows the
+measured times per refresh), versus ~3 s spawning CLI processes.
+Past 100 rules the widget renders only what's in view. Unfolding caps
+at 50 branches with a "+N more" count. DAG building itself still
+costs what Snakemake costs — on a worker thread, so the board stays
+responsive meanwhile.
+
+Practical shapes, each with a runnable stage in `examples/`:
+
+- `test-scale-static` — 60 rules in 6 dense layers: layout, levels and
+  search at rule scale.
+- `massive-pipeline` — 300 jobs in one pattern rule: unfold caps,
+  branch counts, and the Timeline lanes at job scale.
+- `checkpoint-workflow` / `test-scale-dynamic` — the graph itself
+  grows mid-run; the board redraws when the checkpoint lands.
+
+Habits that scale: focus a rule (its direct neighbours highlight —
+lineage selection is a menu action, not the click default), unfold
+only the pattern you're debugging, and let the Timeline's outside-time
+summary tell you whether the wall clock is jobs or overhead before
+you go hunting through the graph.

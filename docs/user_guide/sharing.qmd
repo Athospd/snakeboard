@@ -1,0 +1,24 @@
+---
+title: "Sharing a board"
+---
+
+What exists today, honestly:
+
+- **The live URL.** A board serving on a machine is shareable with
+  anyone who can reach that machine (same laptop, a dev server, a
+  tunnel you set up yourself). `snakeboard state` in the workflow
+  folder prints the recorded URL and whether the board is alive.
+- **The run record.** `.snakeboard/runs.jsonl` holds every watched
+  run's outcome, per-rule counts, and error detail + log path — a
+  small, greppable artefact for a bug report or a handover note.
+- **The state snapshot for machines.** `snakeboard state --json`
+  emits statuses, rerun reasons, problems, and the last run's
+  timeline as JSON — the thing to paste into an issue when the board
+  itself can't travel.
+
+What does not exist yet: a standalone one-file HTML snapshot of the
+board (graph + facts frozen into a page that opens anywhere). That
+is tracked as future work; until it lands, a screenshot plus
+`snakeboard state --json` is the portable pair. Note the privacy
+shape either way: the run record and state output name your files,
+logs, and errors — share them as deliberately as you'd share a log.

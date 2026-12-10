@@ -1,0 +1,42 @@
+---
+title: "Working with Claude Code"
+---
+
+Two Claude Code skills ship with this repository (the way
+targetsboard's plugin teaches Claude to work next to the R board).
+Install the plugin marketplace once:
+
+```sh
+claude plugin install snakeboard --marketplace Athospd/snakeboard
+```
+
+## `/snakeboard` — work next to the board
+
+Type `/snakeboard` (or mention the board, or ask in a folder with a
+`Snakefile` why a rule failed, is outdated, or will rerun) and the
+agent works from what the board shows, without needing the page:
+`snakeboard state` gives statuses, the specific rerun reasons,
+problems with their reproduce commands, the last run's timeline, and
+the open board's URL. The skill covers finding/opening the board
+(never a second one on the same workflow), explaining failures from
+the problem data and captured console, saying what will rerun before
+running anything, and running safely — never `-q`, never
+`--forcerun` with `--until`, one run per workdir, unlock only with
+your OK. When Chrome DevTools MCP tools are available in the
+session, it drives the board in Chrome (snapshot, click, screenshot,
+console) to *show* you the state; `snakeboard state` remains the
+source of truth for reading it.
+
+## `snakemakefy` — scripts in, pipeline out
+
+`snakemakefy` turns an existing `.py`/notebook script sequence into
+an equivalent Snakemake pipeline (`Snakefile` + `scripts/`), the
+analogue of `{targets}`' `targetfy`. Equivalence is checked, not
+asserted: it runs the scripts and the generated pipeline in
+throwaway copies, compares their files, then perturbs each input to
+verify the pipeline tracks it. Your originals are never edited —
+only generated files are written, next to the scripts. It finishes
+by opening the pipeline on the board.
+
+Both skills were built the same way this site was: behaviour first
+(`snakeboard state`, the checker), instructions second.

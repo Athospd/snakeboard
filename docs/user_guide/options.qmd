@@ -1,0 +1,51 @@
+---
+title: "Options"
+---
+
+## `snakeboard` (launching the board)
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--workflow DIR` | `$SNAKEBOARD_WORKFLOW`, else the current folder, else the example workflow | Folder holding the `Snakefile` |
+| `--port N` | 8765 | Port to serve on |
+| `--host HOST` | 127.0.0.1 | Interface to bind |
+| `--cores N` | 2 | Cores for board-started runs |
+| `--theme NAME` | `$SNAKEBOARD_THEME`, else remembered/default | Board theme to start with (see [Themes](/index.qmd)); unknown names error at startup |
+| `--events PATH` | `$SNAKEBOARD_EVENTS`, else `<workflow>/.snakeboard/events.jsonl` | Where the logger plugin writes run events |
+| `--snakemake-arg ARG` | — | Extra argument for every board-started run; repeatable (e.g. `--use-conda`, `--executor cluster-generic`). Don't override `--cores`/`--logger`/`--keep-going` |
+| `--via-cli` | off | Read graph + summary through CLI subprocesses instead of the in-process API (fallback; coarse reasons only) |
+
+`snakeboard` with no arguments in a folder with a `Snakefile` just
+works. From a checkout, `python -m shiny run snakeboard.app:app` is
+the same board.
+
+## `snakeboard state` (reading the board from any process)
+
+```sh
+snakeboard state                 # short summary
+snakeboard state --json          # the whole object
+snakeboard state --rule count    # one rule's outdated/problem lines
+snakeboard state --workflow DIR  # another workflow folder
+```
+
+Reports rule statuses and specific rerun reasons, problems (error,
+job log, wildcards, reproduce command), the last recorded run, the
+timeline bars, and the open board (URL/pid/aliveness). Runs nothing
+in the pipeline. Python API: `board_state()` and `format_state()` in
+`snakeboard.state`.
+
+## Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `SNAKEBOARD_WORKFLOW` | Default `--workflow` |
+| `SNAKEBOARD_EVENTS` | Default `--events` |
+| `SNAKEBOARD_THEME` | Default `--theme` |
+
+## Install-time extras
+
+| Extra | Contents |
+|---|---|
+| *(none)* | `pip install snakeboard` — the board, static previews |
+| `[preview]` | itables + pandas: interactive DataTables, parquet/pickle/numpy summaries |
+| `[test]` | Playwright + Pillow, for the browser checks and demo recordings |

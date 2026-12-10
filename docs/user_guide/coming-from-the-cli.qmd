@@ -1,0 +1,30 @@
+---
+title: "Coming from the Snakemake CLI"
+---
+
+If you already drive pipelines from the terminal, the board is not a
+replacement for the commands you know — it is the same information, drawn,
+with the reasons attached. The mapping:
+
+| CLI habit | On the board |
+|---|---|
+| `snakemake --rulegraph` | The graph itself — rules as nodes, edges as dependencies, levels laid out |
+| `snakemake --summary` | Node statuses between runs (the board reads the same summary, in-process) |
+| `snakemake -n` (dry run) | Outdated nodes turn orange *before* you run anything, each with Snakemake's specific reason sentence |
+| `snakemake --cores 4` in a terminal | **Run all** (with live per-job events from the logger plugin), or **Run this rule** for one rule and its downstream |
+| Watching the console scroll | Nodes fill job by job; branch counts tick up; the Timeline card accumulates the run's bars |
+| `cat logs/<rule>.log` after a failure | The problem pane: exception, log, and captured console in one place |
+| `snakemake --unlock` after a crash | The Unlock toolbar action (ask yourself first — it might be a real run) |
+| Re-running and hoping only the broken rule rebuilds | **Run this rule** rebuilds exactly that rule and its downstream — `--forcerun`, never with `--until` (see [Running your pipeline](running.qmd)) |
+
+Two habits to unlearn here: `-q` (it silences the logger plugin and with it
+the live view — the board never passes it) and reading the coarse summary
+status ("missing", "updated") as the whole story. The details pane carries
+the specific sentence Snakemake computed — which input updated, which
+params differ with before/after, what code changed — next to the recorded
+provenance of the last build.
+
+And a habit to keep: the board follows runs started anywhere. Start
+`snakemake` in a console like always; the board mirrors it at summary
+granularity as outputs land, timestamps and all. `snakeboard state` reads
+the same view from any process, for scripts and agents.

@@ -1,0 +1,29 @@
+---
+title: "Why a rule reruns, or doesn't"
+---
+
+![A param change, the reason sentence, and the downstream turning outdated](https://raw.githubusercontent.com/Athospd/snakeboard/media/demo/why-it-reruns.gif)
+
+Click a rule: its details pane says why — the specific sentences
+Snakemake computes ("Missing output files: …", "Input files updated by
+another job: …", "Params have changed since last execution: … before:
+2 now: 3", "Code has changed…"), not just the summary's coarse status.
+
+Each output's recorded provenance (params and code *as built*, inputs,
+duration, shell command) sits next to it in the preview, so "before"
+and "after" are both on screen. Editing the Snakefile beside the open
+board updates all of this by itself: change a param, and the rule —
+plus everything downstream of it — turns outdated with the reason
+attached, before you run anything.
+
+Two consequences worth knowing:
+
+- **Up to date means up to date.** A rule whose inputs, params and code
+  all match its recorded build is never rebuilt speculatively;
+  "why didn't that rerun?" is answered by the absence of a reason and
+  the matching provenance beside the output.
+- **The specific sentences need the in-process reader.** They come
+  from the built DAG's per-job reason objects. The `--via-cli`
+  fallback (and plain `--summary`) only ever says the coarse status —
+  "params changed" without the before/after. If a reason ever reads
+  coarse, that's the tell.

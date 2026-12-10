@@ -1,0 +1,32 @@
+---
+title: "Timing a slow rule"
+---
+
+The **Timeline** card under the graph is the last run drawn to time:
+one bar per job, lanes for observed parallelism, a summary of wall
+clock spent *outside* jobs (setup, scheduling, storing outputs), and
+the Replay slider to scrub the board back through the run. For
+"which rule eats the wall clock?", the bars answer at a glance;
+click a bar for its rule's details.
+
+Where the timings come from, in order:
+
+1. **The board's event log** (`.snakeboard/events.jsonl`) for watched
+   runs — every logger event carries a timestamp, so bars cover
+   failed jobs too.
+2. **Snakemake's per-output metadata** (`.snakemake/metadata/`) for
+   runs the board never saw start: each built output records its
+   start/end, params and code as built, inputs, and duration. A
+   notebook-free way to ask "how long did rule X take last time?" is
+   also just reading that JSON — `snakeboard state` surfaces the same
+   timeline as bars plus wall/outside totals.
+
+Honest scope: this is timing, not profiling. There is no flame graph
+and no per-function breakdown (Snakemake runs your files and shell
+commands; there is no in-session object to profile). For a slow
+*rule*, add a `benchmark:` file to the rule — Snakemake records
+elapsed, max RSS and CPU time per job there — and read the Timeline
+alongside it. Stages: `test-slow` (see it run live, Stop it),
+`long-run` (one 120 s job; restart the board mid-run and the recorder
+still remembers), and `test-branch-progress` (staggered branches on
+shared lanes).

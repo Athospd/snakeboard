@@ -1,0 +1,30 @@
+---
+title: "Running your pipeline"
+---
+
+**Run all** and **Stop** live in the sidebar; Stop kills the whole job
+tree and unlocks, so the next run starts cleanly. Runs started from
+anywhere else (a plain `snakemake` invocation in a console) are mirrored
+at summary granularity as their outputs land.
+
+![Run all watched live, stopped mid-run, and run again to completion](https://raw.githubusercontent.com/Athospd/snakeboard/media/demo/running.gif)
+
+For one rule, focus it and use its toolbar/menu **Run** (or select
+several and use the group toolbar): that rebuilds the rule and its
+downstream via `--forcerun`. Extra arguments for every board-started
+run (a conda deployment, an executor plugin) pass through with
+repeated `--snakemake-arg`; runs are started with `--keep-going` and
+the board's logger plugin, never `-q` (which would silence the plugin
+and with it the live view). There is deliberately no `--until` in the
+run command: in Snakemake 9.27, provenance triggers are ignored for
+`--until` targets, so `--forcerun … --until …` silently runs zero jobs.
+
+The graph redraws as things happen: checkpoints that decide the job
+set mid-run grow the graph live, and a Snakefile edited beside the open
+board updates statuses and reasons on its own — no Refresh click
+(the button still works too).
+
+Under the graph, the **Timeline** card bars the run job by job (see
+[Timing a slow rule](timing-a-slow-rule.qmd)); the sidebar's **Runs**
+list records each watched run's outcome (errored / stopped / crashed /
+succeeded), and failures are remembered across board restarts.

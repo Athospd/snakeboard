@@ -8,6 +8,10 @@
 - Demo recordings re-recorded in Nord dark, like targetsboard's
   takes (driver forces `SNAKEBOARD_THEME=Nord` + `?mode=dark`;
   GIFs/mp4 updated on the `media` branch).
+- Documentation site (Great Docs): pkgdown-inspired structure with
+  the ready articles translated (Basics/Debugging/Reference),
+  task-grouped API reference, glossary, and changelog from GitHub
+  releases; deployed to GitHub Pages on every push to `main` (#13).
 
 ## [0.1.1] - 2026-12-09
 

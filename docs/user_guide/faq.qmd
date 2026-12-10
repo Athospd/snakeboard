@@ -1,0 +1,53 @@
+---
+title: "FAQ"
+---
+
+**The board runs but shows no live events during runs.**
+The logger plugin wasn't found. Snakemake 9 discovers logger plugins
+by scanning *installed* top-level packages named
+`snakemake_logger_plugin_<name>` — an editable install
+(`pip install -e .`) is invisible to it. Install non-editable:
+`pip install snakeboard` or `pip install .` from a checkout. Statuses
+from `--summary` still work without the plugin; only the live view
+needs it.
+
+**Port 8765 is already in use.**
+Another board (or another app) holds it. The board doesn't hunt for
+free ports on its own; pass `--port` explicitly. `snakeboard state`
+in the workflow folder tells you whether a board is recorded as
+serving *this* workflow and where.
+
+**A failed job's exception is missing its traceback.**
+On POSIX, spawned `run:` jobs print exceptions to their stderr,
+which no logger plugin ever sees. The board captures the console to
+`.snakeboard/console.log` and shows its tail in the problem pane —
+look there, and in the job's own `log:` file.
+
+**Reasons say only "params changed" with no before/after.**
+You're on the CLI fallback path (`--via-cli`), which reads
+`--summary` subprocesses and only gets coarse statuses. The specific
+sentences come from the in-process DAG API (the default). Drop
+`--via-cli` unless the API broke for you.
+
+**Can I pass `--use-conda` / cluster executor flags?**
+Yes — repeat `--snakemake-arg` for every board-started run. Don't
+override `--cores`, `--logger`, or `--keep-going` there; the board
+sets those deliberately (and never `-q`).
+
+**Which Snakemake versions are supported?**
+9.x, pinned `>=9.27.2,<10`: the logger-plugin interface and the DAG
+API the board uses changed in 9.0 and were re-verified at 9.27.2.
+Python ≥ 3.11.
+
+**Does the board work in dark mode / my favourite theme?**
+Yes — see [Themes](/index.qmd) on the home page and the options
+article: the sidebar picker recolours page and graph, your pick is
+remembered, and `--theme` forces a starting theme.
+
+**My Snakefile edit didn't refresh the board.**
+The poller watches the Snakefile and the metadata directory every
+2 s; a half-written file mid-edit is skipped (the last good graph
+stays) and picked up once the write lands. If it persists, the
+Refresh button forces a re-read — and `snakeboard state` will usually
+show the same error the board is swallowing (e.g. a Snakefile that no
+longer parses).

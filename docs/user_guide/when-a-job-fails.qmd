@@ -1,0 +1,32 @@
+---
+title: "When a job fails"
+---
+
+![A failed rule's problem pane, then the fix and a one-rule rebuild](https://raw.githubusercontent.com/Athospd/snakeboard/media/demo/when-a-job-fails.gif)
+
+The rule turns errored and its problem pane shows the exception, the
+job's log file(s), a copyable one-rule rerun command (plus the shell
+command for shell jobs), and the tail of the captured console — on
+POSIX, spawned jobs print exceptions to their stderr, which no logger
+plugin sees, so the board captures the console for exactly this.
+
+Fix the rule in the Snakefile beside the open board: the poller notices,
+and the rule stays errored until you rerun it — then **Run this rule**
+rebuilds only it (and its downstream), nothing else.
+
+Failures are remembered: restart the board and the rule is still red
+with its log one double-click away, and the sidebar's **Runs** list
+shows recent outcomes (errored / stopped / crashed / succeeded).
+`snakeboard state` reports the same problems — error, logs, wildcards,
+rerun command — from any process, which is how the
+[/snakeboard skill](claude-code.qmd) explains failures without a browser.
+
+Under the graph, the **Timeline** card shows the last run as bars —
+one per job, lanes for parallelism, with the wall-clock time spent
+outside jobs (setup, scheduling, storing outputs) summarized. Click a
+bar for its rule. The Replay slider under the bars scrubs the graph
+back through the run (Play runs it forward again at ~60×): statuses
+rewind to what they were at that moment, and scrubbing to the end
+returns to the live board. Timings come from the board's event log for
+watched runs, else from Snakemake's own per-output metadata — so a
+console or cluster run's timeline and replay work too.
