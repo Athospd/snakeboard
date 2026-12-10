@@ -1,0 +1,21 @@
+{
+  "name": "snakeboard",
+  "description": "Claude Code plugins for snakeboard, the board for Snakemake pipelines.",
+  "owner": { "name": "Athos Damiani", "url": "https://github.com/Athospd" },
+  "plugins": [
+    {
+      "name": "snakeboard",
+      "source": "./skills/snakeboard",
+      "description": "Work on a Snakemake workflow next to snakeboard: read what the board shows (statuses, why rules rerun, problems, the last run), explain and reproduce a failed rule, run safely (never -q, never --forcerun with --until), open/find the board, and drive it in Chrome via the Chrome DevTools MCP tools.",
+      "category": "data-science",
+      "tags": ["python", "snakemake", "pipelines"]
+    },
+    {
+      "name": "snakemakefy",
+      "source": "./skills/snakemakefy",
+      "description": "Turn a .py/.ipynb script sequence into an equivalent Snakemake pipeline, verified by running both sides and perturbing inputs.",
+      "category": "data-science",
+      "tags": ["python", "snakemake", "pipelines", "conversion"]
+    }
+  ]
+}

@@ -136,6 +136,25 @@ in throwaway copies, compares their files, and perturbs each input to
 verify the pipeline tracks it. Then it opens the pipeline here, on the
 board.
 
+## With Claude Code: the /snakeboard skill
+
+[`skills/snakeboard/`](skills/snakeboard/README.md) teaches Claude Code
+to work next to the board, the way targetsboard's plugin does for the R
+board. Type `/snakeboard` (or just mention the board, or ask in a
+`Snakefile` folder why a rule failed or will rerun): the agent reads
+what the board shows with `snakeboard state` — statuses, the specific
+rerun reasons, problems with their reproduce commands, the open board —
+explains failures from that and the captured console, says what will
+rerun before running anything (never `-q`, never `--forcerun` with
+`--until`), opens or finds the board instead of starting a second one,
+and drives it in Chrome through the
+[Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+tools when available.
+
+```sh
+claude plugin install snakeboard --marketplace Athospd/snakeboard
+```
+
 ## Large workflows
 
 Refreshing is in-process: rule graph and summary together cost ~0.1 s

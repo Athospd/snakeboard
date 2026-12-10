@@ -8,7 +8,41 @@ parsing, so `--help` is instant.
 import argparse
 
 
+def _state_main(argv):
+    """`snakeboard state [--workflow DIR] [--json] [--rule NAME]`: what
+    the board would show, without a browser (see snakeboard/state.py)."""
+    import json as _json
+
+    parser = argparse.ArgumentParser(
+        prog="snakeboard state",
+        description="Print the board's view of a workflow (statuses, "
+                    "rerun reasons, problems, the open board).")
+    parser.add_argument("--workflow", default=None,
+                        help="folder holding the Snakefile "
+                             "(default: current folder)")
+    parser.add_argument("--json", action="store_true",
+                        help="print JSON instead of a summary")
+    parser.add_argument("--rule", default=None,
+                        help="only this rule's outdated/problem lines")
+    args = parser.parse_args(argv)
+
+    from . import state as state_mod
+
+    workflow = args.workflow or "."
+    result = state_mod.board_state(workflow)
+    if args.json:
+        print(_json.dumps(result, indent=1, default=str))
+    else:
+        print(state_mod.format_state(result, rule=args.rule))
+    return 0
+
+
 def main(argv=None):
+    import sys
+
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "state":
+        return _state_main(argv[1:])
     parser = argparse.ArgumentParser(
         prog="snakeboard",
         description="A board for a Snakemake pipeline, in your browser.")
@@ -37,11 +71,26 @@ def main(argv=None):
                         help="port to serve on (default: 8765)")
     args = parser.parse_args(argv)
 
-    from .app import create_app
+    from pathlib import Path as _Path
+
+    import atexit
+
+    from . import state as _state
+    from .app import create_app, default_workflow
 
     app = create_app(workflow_dir=args.workflow, events_path=args.events,
                      cores=args.cores, via_api=not args.via_cli,
                      extra_args=args.snakemake_arg)
+    # record this board where `snakeboard state` (and the /snakeboard
+    # skill) can find it; removed on exit if it is still ours
+    workflow_dir = _Path(args.workflow) if args.workflow \
+        else default_workflow()
+    url = f"http://{args.host}:{args.port}"
+    try:
+        _state.write_board_file(workflow_dir, url, args.host, args.port)
+        atexit.register(_state.remove_board_file, workflow_dir)
+    except OSError:
+        pass  # state stays readable; the board itself is unaffected
     app.run(host=args.host, port=args.port)
 
 

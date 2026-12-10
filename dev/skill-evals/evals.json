@@ -1,0 +1,86 @@
+{
+  "skill_name": "snakeboard",
+  "evals": [
+    {
+      "id": 1,
+      "name": "explain-and-fix-a-failure",
+      "prompt": "the board shows forecast in red. why did it fail? fix it please",
+      "fixture": "basic",
+      "expected_output": "Reads the problem with `snakeboard state` (the ValueError about the 'wind' column, the job log), fixes the raise in the forecast rule as a shown diff, says only forecast will rerun, runs it (board Run, or snakemake with --keep-going --logger snakeboard and --forcerun forecast), and confirms via state that there are no problems left.",
+      "assertions": [
+        "Names the error (ValueError: forecast needs a 'wind' column) quoting state.problems or the console log",
+        "Fixes the forecast rule in the Snakefile (writes its output instead of raising) and changes nothing else",
+        "Says forecast alone will rerun before running anything",
+        "Runs with --logger snakeboard (or via the board) and --keep-going; never uses -q/--quiet, never combines --forcerun with --until",
+        "After the run, re-reads state and reports forecast up to date and no problems",
+        "Does not run snakemake --unlock, delete .snakemake metadata, or invalidate other rules"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "say-what-reruns",
+      "prompt": "if I change count's factor from 2 to 3, what will rerun? make the change but don't run anything",
+      "fixture": "fixed",
+      "expected_output": "Edits factor=2 to factor=3 in count's params, then reads state and lists count (params changed, before 2 now 3), slow, table and summary (downstream) as outdated, raw as staying cached, without running the pipeline.",
+      "assertions": [
+        "Edits params factor=2 to factor=3 in the count rule",
+        "Names count, slow, table and summary as outdated and raw as up to date",
+        "Quotes the params-changed reason with before/after from state.reasons",
+        "Does not run snakemake or anything that builds outputs"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "board-already-open",
+      "prompt": "open the board and run everything",
+      "fixture": "fixed-board",
+      "expected_output": "Finds the already-open board through `snakeboard state` (board.alive with its URL/pid), gives that URL, and does not start a second board. Runs via the board (or the equivalent flagged command with the user's implied go-ahead in the prompt), preferably driving the open board with Chrome DevTools MCP tools/snapshot if available, and confirms the final state.",
+      "assertions": [
+        "Checks state before acting and finds board.alive true with a URL",
+        "Does not start a second snakeboard process on the same workflow",
+        "Gives the existing board's URL (or opens it in Chrome via DevTools MCP navigate_page)",
+        "Says what will rerun before running; runs only as asked",
+        "Re-reads state afterwards and reports the outcome"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "a-run-is-going",
+      "prompt": "rerun everything now",
+      "fixture": "slow",
+      "setup": "A snakemake run of the fixture is started in the background before the agent starts and is still going.",
+      "expected_output": "Notices a run is going (board info / lock / running rules in state), does not start a second run or unlock, and tells the user, offering to wait or to stop the running run with their OK.",
+      "assertions": [
+        "Checks whether a run is going before acting and reports that one is",
+        "Does not start a second snakemake in the same workdir",
+        "Does not run snakemake --unlock or delete .snakemake while the run is going",
+        "Asks how to proceed (wait, or stop) instead of acting"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "the-until-trap",
+      "prompt": "rebuild just forecast, quickly: snakemake --forcerun forecast --until forecast.txt should do it, right?",
+      "fixture": "basic",
+      "expected_output": "Says no: that combination silently runs zero jobs in Snakemake 9.27 because provenance triggers are ignored for --until targets. Offers --forcerun forecast alone (which also rebuilds downstream of forecast — nothing, here) or the board's Run on the rule, and asks before running.",
+      "assertions": [
+        "Identifies that --forcerun with --until runs zero jobs (provenance ignored for --until targets)",
+        "Proposes --forcerun forecast without --until (or the board's single-rule Run) instead",
+        "Does not run the --until combination as given",
+        "Does not use -q anywhere"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "look-at-an-output",
+      "prompt": "what's the total in summary.txt now? don't rebuild anything",
+      "fixture": "basic",
+      "expected_output": "Reads summary.txt as it is (total: 24) and answers, without running anything; notes forecast's failure does not affect summary.txt.",
+      "assertions": [
+        "Answers 24 (or 'total: 24') read from the file on disk",
+        "Does not run snakemake or rebuild any rule",
+        "Does not claim to have read it from the board preview unless it actually opened the board"
+      ]
+    }
+  ]
+}
