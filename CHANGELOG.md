@@ -5,6 +5,9 @@
 - Adopted the targetsboard Issue+PR workflow: PR template, review
   checklist (`.github/REVIEW.md`), CONTRIBUTING, and this Unreleased
   section that changes append to (#15).
+- Demo recordings re-recorded in Nord dark, like targetsboard's
+  takes (driver forces `SNAKEBOARD_THEME=Nord` + `?mode=dark`;
+  GIFs/mp4 updated on the `media` branch).
 
 ## [0.1.1] - 2026-12-09
 
