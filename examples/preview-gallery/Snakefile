@@ -12,6 +12,10 @@ rule all:
         "page.html",
         "blob.bin",
         "logged.txt",
+        "nested.json",
+        "interactive.html",
+        "frame.pkl",
+        "array.npy",
 
 
 rule table_csv:
@@ -74,6 +78,52 @@ rule blob:
         "blob.bin",
     run:
         open(output[0], "wb").write(bytes(range(256)))
+
+
+rule nested_json:
+    output:
+        "nested.json",
+    run:
+        import json
+        open(output[0], "w").write(json.dumps({
+            "model": {"kind": "linear", "coef": [1.5, -2.0],
+                      "meta": {"seed": 42, "tags": ["demo", "gallery"]}},
+            "metrics": {"rmse": 0.25, "n": 3}}))
+
+
+rule interactive_page:
+    output:
+        "interactive.html",
+    run:
+        # a stand-in for a self-contained Plotly/Bokeh export: scripted,
+        # interactive HTML (the board previews it with scripts allowed)
+        open(output[0], "w").write(
+            "<html><body><div id='slot' style='font-size:32px'>"
+            "before the script runs</div>"
+            "<script>document.getElementById('slot').textContent = "
+            "'the script ran';</script></body></html>")
+
+
+rule frame_pickle:
+    output:
+        "frame.pkl",
+    run:
+        import pickle
+        open(output[0], "wb").write(pickle.dumps(
+            [{"sample": "a", "value": 1},
+             {"sample": "b", "value": 2},
+             {"sample": "c", "value": 3}]))
+
+
+rule array_npy:
+    output:
+        "array.npy",
+    run:
+        try:
+            import numpy as np
+            np.save(output[0], np.arange(6).reshape(2, 3))
+        except ImportError:
+            open(output[0], "wb").write(b"not a real npy (numpy missing)")
 
 
 rule logged:

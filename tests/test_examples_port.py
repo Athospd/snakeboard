@@ -204,7 +204,8 @@ class PortedShowcases(unittest.TestCase):
         wf, out = run_port(
             "preview-gallery",
             ["table.csv", "table.tsv", "data.json", "notes.txt", "big.txt",
-             "plot.png", "page.html", "blob.bin", "logged.txt", "logs"])
+             "plot.png", "page.html", "blob.bin", "logged.txt", "logs",
+             "nested.json", "interactive.html", "frame.pkl", "array.npy"])
         self.assertEqual(out.returncode, 0, combined(out)[-1500:])
         self.assertGreater((wf / "big.txt").stat().st_size, 9000)
         self.assertEqual((wf / "plot.png").read_bytes()[:8],
@@ -213,6 +214,12 @@ class PortedShowcases(unittest.TestCase):
             encoding="utf-8")), {"a": 1, "b": [1, 2]})
         self.assertEqual((wf / "blob.bin").stat().st_size, 256)
         self.assertTrue((wf / "logs" / "logged.log").exists())
+        nested = json.loads((wf / "nested.json").read_text(encoding="utf-8"))
+        self.assertEqual(nested["model"]["meta"]["seed"], 42)
+        self.assertIn("the script ran",
+                      (wf / "interactive.html").read_text(encoding="utf-8"))
+        self.assertGreater((wf / "frame.pkl").stat().st_size, 0)
+        self.assertGreater((wf / "array.npy").stat().st_size, 0)
 
     def test_airquality(self):
         wf, out = run_port("airquality",

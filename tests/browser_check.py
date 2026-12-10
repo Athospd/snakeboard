@@ -12,6 +12,9 @@ throwaway copy of the example workflow, and drives Chromium through:
   F. themes: pick Nord (page reloads ?theme=Nord), dark-mode toggle
      (page + widget go dark), remembered pick restored on a bare load,
      and a launcher-forced theme ($SNAKEBOARD_THEME) winning
+  G. value pane (issue #5): interactive/static table kinds, JSON tree,
+     scripted HTML under allow-scripts, pickle summary (builtins
+     from examples/preview-gallery)
 
 Run it from a checkout (Playwright + a Chromium build are the only
 extras; CI installs them):
@@ -455,14 +458,15 @@ def scenario_c(browser, shots):
             wait_for(page, "!!document.querySelector('#preview iframe')",
                      "page.html previews in an iframe", timeout=20)
             sandbox = page.evaluate("document.querySelector('#preview iframe').getAttribute('sandbox')")
-            check(sandbox == "",
-                  f"the iframe is sandboxed (sandbox attribute present, got {sandbox!r})", page)
+            check(sandbox == "allow-scripts" and "allow-same-origin" not in sandbox,
+                  f"the iframe allows scripts but not same-origin access, got {sandbox!r}", page)
             srcdoc = page.evaluate("document.querySelector('#preview iframe').getAttribute('srcdoc')")
             check("<h1>hi</h1>" in (srcdoc or ""), "the html content is in the iframe", page)
             say("  page.html sandboxed in an iframe")
 
-            preview = dblclick_until(page, "data", '"a": 1', "data.json pretty-printed")
-            say("  data.json shown pretty-printed")
+            preview = dblclick_until(page, "data", "dict · 2 keys",
+                                     "data.json renders as a JSON tree")
+            say("  data.json shown as a tree")
 
             preview = dblclick_until(page, "big", "(truncated)", "big.txt capped, with a note")
             check("9003" in preview and "END" not in preview,
@@ -471,11 +475,22 @@ def scenario_c(browser, shots):
             say("  big.txt truncated with an honest note")
 
             page.dblclick(node("quoted"))
-            wait_for(page, "Array.from(document.querySelectorAll('#preview td'))"
-                           ".some(e => e.innerText === 'a,b')"
-                           " && Array.from(document.querySelectorAll('#preview td'))"
-                           ".some(e => e.innerText === 'he said \"hi\"')",
-                     "quoted.csv cells keep commas and quotes together", timeout=20)
+            wait_for(page, "!!document.querySelector('#preview iframe')"
+                           " || Array.from(document.querySelectorAll('#preview td'))"
+                           ".some(e => e.innerText === 'a,b')",
+                     "quoted.csv preview renders", timeout=30)
+            if page.query_selector("#preview iframe"):
+                # the preview extra: the table lives in the sandbox frame
+                page.frame_locator("#preview iframe").get_by_text(
+                    "a,b", exact=True).first.wait_for(timeout=20000)
+                page.frame_locator("#preview iframe").get_by_text(
+                    'he said "hi"', exact=True).first.wait_for(timeout=20000)
+            else:
+                wait_for(page, "Array.from(document.querySelectorAll('#preview td'))"
+                               ".some(e => e.innerText === 'a,b')"
+                               " && Array.from(document.querySelectorAll('#preview td'))"
+                               ".some(e => e.innerText === 'he said \"hi\"')",
+                         "quoted.csv cells keep commas and quotes together", timeout=20)
             say("  quoted.csv cells intact")
 
             check_console_clean(page, "C")
@@ -724,6 +739,78 @@ def scenario_f(browser, shots):
     say("F. PASS")
 
 
+def scenario_g(browser, shots):
+    say("G. value pane: tables, JSON tree, scripted HTML, pickle summary")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = Path(td) / "preview-gallery"
+        shutil.copytree(
+            ROOT / "examples" / "preview-gallery", wf,
+            ignore=shutil.ignore_patterns(
+                ".snakemake", ".snakeboard", "table.csv", "table.tsv",
+                "data.json", "notes.txt", "big.txt", "plot.png", "page.html",
+                "blob.bin", "logged.txt", "logs", "nested.json",
+                "interactive.html", "frame.pkl", "array.npy"))
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots, n_rules=13)
+            page.click("#run_all")
+            wait_for(page, "document.querySelectorAll('.react-flow__node-uptodate').length === 13",
+                     "the whole gallery built", timeout=180)
+            say("  gallery built:", statuses(page))
+
+            dblclick_until(page, "table_csv", "a,b",
+                           "table_csv previews (widget or static table)")
+            # the DataTable initializes async inside its sandbox frame
+            wait_for(page, "!!document.querySelector('#preview table.sb-table')"
+                           " || !!document.querySelector('#preview iframe')",
+                     "the table renders (widget or enhanced static)", timeout=30)
+            static = page.evaluate(
+                "!!document.querySelector('#preview table.sb-table')")
+            widget = False
+            if page.locator("#preview iframe").count():
+                try:
+                    page.frame_locator("#preview iframe").locator(
+                        "table.dataTable").wait_for(timeout=15000)
+                    widget = True
+                except Exception:
+                    widget = False
+            check(widget or static,
+                  "table_csv renders as an interactive widget table or "
+                  f"the enhanced static table (widget={widget} static={static})", page)
+            say(f"  table_csv preview: widget={widget} static={static}")
+
+            dblclick_until(page, "nested_json", "coef",
+                           "nested.json previews")
+            wait_for(page, "document.querySelectorAll('#preview details').length >= 2",
+                     "nested.json renders as a collapsible tree", timeout=20)
+            say("  nested.json renders as a <details> tree")
+
+            page.dblclick(node("interactive_page"))
+            wait_for(page, "!!document.querySelector('#preview iframe')",
+                     "interactive.html previews in an iframe", timeout=30)
+            sandbox = page.evaluate(
+                "document.querySelector('#preview iframe').getAttribute('sandbox')")
+            check("allow-scripts" in (sandbox or ""),
+                  f"the iframe allows scripts (got {sandbox!r})", page)
+            page.frame_locator("#preview iframe").get_by_text(
+                "the script ran").wait_for(timeout=15000)
+            say("  interactive.html: scripts run inside the sandbox")
+
+            dblclick_until(page, "frame_pickle", "3 items",
+                           "frame.pkl previews as an object summary")
+            say("  frame.pkl summarized (list of dicts)")
+
+            check_console_clean(page, "G")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("G. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -741,6 +828,7 @@ def main(argv=None):
             scenario_d(browser, shots)
             scenario_e(browser, shots)
             scenario_f(browser, shots)
+            scenario_g(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")

@@ -27,6 +27,31 @@ from . import previews
 from . import recorder
 from . import themes as board_themes
 
+try:  # the `preview` extra: interactive data frames (issue #5)
+    import itables
+    from itables import to_html_datatable as _to_html_datatable
+    from itables.javascript import generate_init_offline_itables_html as _itables_offline_init
+    HAVE_ITABLES = True
+except Exception:  # itables not installed: enhanced static previews
+    itables = None
+    _to_html_datatable = None
+    _itables_offline_init = None
+    HAVE_ITABLES = False
+
+_ITABLES_INIT_HTML = None
+
+
+def _itables_init_html():
+    """itables' offline init HTML (the JS/CSS bundle inlined as a
+    blob module that dispatches the ready event the
+    connected=False tables wait for), computed once per process."""
+    global _ITABLES_INIT_HTML
+    if _ITABLES_INIT_HTML is None:
+        from importlib.resources import files
+        bundle = files("itables") / "html" / "dt_bundle.js"
+        _ITABLES_INIT_HTML = _itables_offline_init(str(bundle))
+    return _ITABLES_INIT_HTML
+
 HERE = Path(__file__).resolve().parent
 WWW = HERE / "www"
 
@@ -44,6 +69,8 @@ DEPENDENCIES = [
                    script={"src": "snakeboard.js"}),
     HTMLDependency("snakeboard-themes", "1.0.0", source={"subdir": str(WWW)},
                    script={"src": "themes.js"}),
+    HTMLDependency("snakeboard-preview", "1.0.0", source={"subdir": str(WWW)},
+                   script={"src": "preview.js"}),
 ]
 
 
@@ -243,50 +270,169 @@ def _metadata_lines(output_row):
     return lines
 
 
-def _table_parts(path):
-    tab = previews.read_table(path)
-    if not tab["header"] and not tab["rows"]:
-        return [ui.p("(empty file)")]
+def _rows_table_parts(data):
+    """A static (but sortable/filterable, via www/preview.js) table from
+    a read_dataframe() dict, with its dims/dtypes line."""
     def row(cells, tag):
         return "<tr>" + "".join(
             f"<{tag}>{html.escape(str(c))}</{tag}>" for c in cells) + "</tr>"
 
-    parts_html = ("<table class='table table-sm'><thead>"
-                  + row(tab["header"], "th") + "</thead><tbody>"
-                  + "".join(row(r, "td") for r in tab["rows"]) + "</tbody></table>")
-    parts = [ui.HTML(parts_html)]
-    if tab["truncated"]:
+    if not data["columns"] and not data["rows"]:
+        return [ui.p("(empty file)")]
+    parts = [ui.p(
+        f"{data['total_rows']} rows × {len(data['columns'])} cols"
+        + ((" · " + ", ".join(f"{c}: {d}" for c, d in
+                              zip(data["columns"], data["dtypes"])))
+           if data["dtypes"] else ""))]
+    parts_html = ("<table class='table table-sm sb-table'><thead>"
+                  + row(data["columns"], "th") + "</thead><tbody>"
+                  + "".join(row(r, "td") for r in data["rows"]) + "</tbody></table>")
+    parts.append(ui.HTML(parts_html))
+    if data["truncated"]:
         parts.append(ui.p(
-            f"Showing {len(tab['rows'])} of {tab['total_rows']} rows (truncated)."))
+            f"Showing {len(data['rows'])} of {data['total_rows']} rows (truncated)."))
     return parts
 
 
-def _value_parts(path):
-    """The preview body for one existing output file, by kind."""
+def _table_parts(path):
+    data = previews.read_dataframe(path)
+    if data is None:  # unreadable as a table: fall back to the raw reader
+        tab = previews.read_table(path)
+        data = {"columns": tab["header"], "dtypes": [], "rows": tab["rows"],
+                "total_rows": tab["total_rows"], "truncated": tab["truncated"]}
+    return _rows_table_parts(data)
+
+
+def _json_tree(value, _budget=None, _depth=0):
+    """A JSON value as collapsible <details> sections (no JS needed)."""
+    if _budget is None:
+        _budget = [500]
+    _budget[0] -= 1
+    if _budget[0] <= 0 or _depth >= 6:
+        return [ui.p(ui.tags.code(previews._short(value)))]
+    if isinstance(value, dict):
+        items = []
+        for k, v in list(value.items())[:50]:
+            child = _json_tree(v, _budget, _depth + 1)
+            items.append(ui.tags.li(ui.tags.strong(str(k) + ": "), *child))
+        return [ui.tags.details(
+            ui.tags.summary(f"dict · {len(value)} keys"),
+            ui.tags.ul(*items))]
+    if isinstance(value, list):
+        items = []
+        for v in value[:50]:
+            items.append(ui.tags.li(*_json_tree(v, _budget, _depth + 1)))
+        return [ui.tags.details(
+            ui.tags.summary(f"list · {len(value)} items"),
+            ui.tags.ul(*items))]
+    return [ui.tags.code(previews._short(value))]
+
+
+def _frame_parts(data, path, use_widget):
+    """(parts, widget_used) for a read_dataframe() result: an
+    interactive itables DataTable when the preview extra is
+    installed, else the enhanced static table.
+
+    The DataTable renders inside the same sandboxed iframe as HTML
+    previews: itables' own generated markup/script (connected=False,
+    offline bundle served as a page dependency), so DataTables'
+    dynamically created inputs never enter Shiny's input-binding
+    scan, and pane transitions cannot strand a half-built reactive
+    widget (the shinywidgets-output route errored exactly there)."""
+    if data is None:
+        return [ui.p("Install the preview extra (`pip install "
+                     "\"snakeboard[preview]\"`) to preview this file as "
+                     "a data frame.")], False
+    dims = ui.p(f"{data['total_rows']} rows × {len(data['columns'])} cols"
+                + ((" · " + ", ".join(
+                    f"{c}: {d}" for c, d in
+                    zip(data["columns"], data["dtypes"])))
+                   if data["dtypes"] else ""))
+    if use_widget and HAVE_ITABLES and data.get("frame") is not None:
+        frame = data["frame"]
+        if len(frame) > previews.DF_MAX_ROWS:
+            frame = frame.head(previews.DF_MAX_ROWS)
+        srcdoc = (_itables_init_html()
+                  + _to_html_datatable(frame, connected=False))
+        iframe = ui.HTML(
+            '<iframe sandbox="allow-scripts" '
+            'style="width:100%;height:70vh;min-height:300px;resize:vertical;'
+            'border:1px solid #ddd;background:#fff;" '
+            f'srcdoc="{html.escape(srcdoc, quote=True)}"></iframe>')
+        return [dims, iframe], True
+    return _rows_table_parts(data), False
+
+
+def _object_parts(path, use_widget):
+    """(parts, widget_used) for pickle/numpy/parquet-ish outputs."""
+    frame_data = previews.read_dataframe(path)
+    if frame_data is not None:
+        return _frame_parts(frame_data, path, use_widget)
+    summary = previews.summarize_object(path)
+    if summary is None:
+        return [ui.p("Cannot summarize this file here — install the "
+                     "preview extra (`pip install \"snakeboard[preview]\"`) "
+                     "for pickle/numpy summaries, or open it in its own viewer.")], False
+    if summary.get("frame") is not None:
+        return _frame_parts(
+            {"columns": summary["columns"], "dtypes": summary["dtypes"],
+             "rows": [], "total_rows": summary["shape"][0],
+             "truncated": False, "frame": summary["frame"]}, path, use_widget)
+    parts = [ui.p(f"{summary['type']}"
+                  + (f" · shape {summary['shape']}" if "shape" in summary else "")
+                  + (f" · {summary['len']} items" if "len" in summary else ""))]
+    if summary.get("keys"):
+        parts.append(ui.p("keys: " + ", ".join(summary["keys"])))
+    if summary.get("head"):
+        parts.append(ui.pre(summary["head"]))
+    return parts, False
+
+
+def _value_parts(path, use_widget=False):
+    """(parts, widget_used): the preview body for one output file.
+
+    Interactive HTML runs under `sandbox="allow-scripts"` (no
+    `allow-same-origin`): self-contained Plotly/Bokeh/Altair exports
+    and Quarto pages work, but framed scripts cannot reach this page
+    or its origin. The frame is resizable and viewport-height."""
     kind = previews.classify(path)
     if kind == "table":
-        return _table_parts(path)
+        if use_widget and HAVE_ITABLES:
+            return _frame_parts(previews.read_dataframe(path), path, True)
+        return _table_parts(path), False
+    if kind == "dataframe":
+        return _frame_parts(previews.read_dataframe(path), path, use_widget)
+    if kind == "object":
+        return _object_parts(path, use_widget)
     if kind == "image":
         uri = previews.image_data_uri(path)
         if uri is None:
-            return [ui.p(f"Image too large to preview ({path.stat().st_size} bytes).")]
-        return [ui.img(src=uri, style="max-width: 100%;")]
+            return [ui.p(f"Image too large to preview ({path.stat().st_size} bytes).")], False
+        return [ui.img(src=uri, style="max-width: 100%;")], False
     if kind == "html":
         shown, total, truncated = previews.read_html(path)
         parts = [ui.HTML(
-            '<iframe sandbox="" style="width:100%;height:300px;border:1px solid #ddd;" '
-            f'srcdoc="{html.escape(shown, quote=True)}"></iframe>')]
+            '<iframe sandbox="allow-scripts" '
+            'style="width:100%;height:70vh;min-height:300px;resize:vertical;'
+            'border:1px solid #ddd;" '
+            f'srcdoc="{html.escape(shown, quote=True)}"></iframe>'),
+            ui.p("Interactive HTML runs in a sandboxed frame (scripts "
+                 "allowed, this page unreachable from it).")]
         if truncated:
             parts.append(ui.p(previews.text_note(len(shown), total, "bytes")))
-        return parts
+        return parts, False
+    if kind == "json":
+        value = previews.read_json_value(path)
+        if value is not None:
+            return [ui.div(*_json_tree(value))], False
     if kind == "binary":
         return [ui.p(f"Binary file ({path.stat().st_size} bytes) — "
-                      "open it in its own viewer.")]
+                      "open it in its own viewer.")], False
     shown, total, truncated = previews.read_text_preview(path)
     parts = [ui.pre(shown)]
     if truncated:
         parts.append(ui.p(previews.text_note(len(shown), total)))
-    return parts
+    return parts, False
 
 
 def _read_lines(paths, workflow_dir):
@@ -736,6 +882,7 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
             if rule.details:
                 parts += [ui.h6("Why outdated"),
                           ui.tags.ul(*[ui.tags.li(d) for d in rule.details])]
+            widget_used = False
             for o in rule.outputs:
                 path = workflow_dir / o["output_file"]
                 parts.append(ui.h6(f"{o['output_file']}  ({o['status']})"))
@@ -743,7 +890,10 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                 if not path.exists():
                     parts.append(ui.p("not built"))
                 else:
-                    parts += _value_parts(path)
+                    value_parts, used = _value_parts(
+                        path, use_widget=(HAVE_ITABLES and not widget_used))
+                    widget_used = widget_used or used
+                    parts += value_parts
             return ui.div(*parts)
 
     return App(app_ui, server)

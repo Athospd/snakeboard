@@ -94,10 +94,19 @@ board updates all of this by itself.
 ## Looking at outputs
 
 Double-click a rule for its values: CSV/TSV as tables (properly
-parsed — quoted commas survive — capped at 100 rows with the true
-total stated), JSON pretty-printed, text and logs capped with honest
-totals, images embedded, HTML in a sandboxed frame (scripts blocked),
-and anything else named as a binary file to open elsewhere. A pattern
+parsed — quoted commas survive — with a dims/dtypes line and honest
+caps), JSON as a collapsible tree, text and logs capped with honest
+totals, images embedded, HTML/Quarto/interactive plot exports in a
+tall, resizable frame whose scripts run sandboxed (they cannot reach
+the board page — self-contained Plotly/Bokeh exports just work), and
+pickle/numpy/parquet outputs summarized structurally. With the
+optional preview extra (`pip install "snakeboard[preview]"`), tables
+and data frames render interactively (sort, filter, page) as
+[itables](https://mwouts.github.io/itables/) DataTables — the widget
+library [shinywidgets](https://shinywidgets.org/) brings to Shiny,
+here integrated as offline static HTML in the sandboxed preview
+frame; without it, the same tables get a lighter built-in
+sort/filter/page. A pattern
 rule unfolds into its jobs with the **Branches** button over the
 focused rule (Escape folds): click a job for its own inputs, outputs,
 params, wildcards, log, and status — live while a run is going.
