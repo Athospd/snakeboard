@@ -1,6 +1,8 @@
-"""Looking at outputs: the rich-preview showcase on preview-gallery —
-an interactive table, an embedded plot, a scripted HTML report page
-in its sandbox, a JSON tree, and a pickle summary, all in Nord dark."""
+"""Looking at outputs (#24): staged fully built on preview-gallery; the
+camera lives on the preview pane — an interactive table, an embedded
+plot, a JSON tree, a scripted HTML report page in its sandbox, and a
+pickle summary — each beat framed on the pane, wide shots only to move.
+"""
 import sys
 from pathlib import Path
 
@@ -8,50 +10,71 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from driver import ROOT, Take, bc  # noqa: E402
 
 
+def _frame_pane(t, hold=2.0, max_h=460):
+    t.frame_on("#preview > *", max_h=max_h, max_zoom=1.7)
+    t.hold(hold)
+    t.home()
+
+
 def main():
     gallery = ROOT / "examples" / "preview-gallery"
     with Take("looking-at-outputs", workflow=gallery, n_rules=13) as t:
-        t.snap("snakeboard, on preview-gallery")
-        t.hold(1.0)
-        t.run_all("Run all: one output of every kind")
-        t.wait_frames(
-            "document.querySelectorAll('.react-flow__node-uptodate').length === 13",
-            "the whole gallery built", timeout=180)
-        t.snap("built: table, plot, report, JSON, pickle…")
-        t.hold(1.0)
+        # Off-camera: build the whole gallery.
+        t.stage_run_all()
+        bc.wait_for(
+            t.page,
+            "document.querySelectorAll('.react-flow__node-uptodate')"
+            ".length === 13", "the whole gallery built", timeout=180)
+        bc.wait_for(t.page, t.run_over_js(), "the run has ended",
+                    timeout=90)
+        t.dismiss()
 
-        preview = t.dblclick_until("table_csv", "a,b")
-        assert "a,b" in preview, preview[:300]
-        t.snap("table.csv as an interactive table")
-        t.hold(2.5)
+        t.start_take()
+        t.hold(0.8)
 
-        t.dblclick_until("plot", "plot.png", )
+        t.dblclick_until("table_csv", "a,b")
+        _frame_pane(t, hold=2.0)
+
+        t.dblclick_until("plot", "plot.png")
         t.page.wait_for_selector("#preview img[src^='data:image']",
                                  timeout=15000)
         # the recorded code metadata is long; scroll the pane to the image
         t.page.evaluate(
             "(() => { let el = document.querySelector('#preview img');"
             " while (el) { el.scrollTop = el.scrollHeight;"
-            "   el.scrollIntoView({block: 'center'}); el = el.parentElement; }"
-            " })()")
-        t.page.wait_for_timeout(600)
-        t.snap("plot.png, embedded as an image")
-        t.hold(2.5)
+            "   el.scrollIntoView({block: 'center'});"
+            "   el = el.parentElement; } })()")
+        t.hold(0.4)
+        t.frame_on("#preview img", pad=24, max_zoom=1.8)
+        t.hold(2.2)
+        t.home()
 
         t.dblclick_until("nested_json", "coef")
-        t.snap("nested.json as a collapsible tree")
-        t.hold(2.5)
+        # expand the JSON tree (it renders collapsed) and scroll it into
+        # the framing, below the recorded code
+        t.js("(() => { const p = document.getElementById('preview');"
+             " p.querySelectorAll('details').forEach(d => { d.open = true; });"
+             " const ds = p.querySelectorAll('details');"
+             " let el = ds[ds.length - 1];"
+             " while (el) { el.scrollTop = el.scrollHeight;"
+             "   el.scrollIntoView({block: 'center'});"
+             "   el = el.parentElement; } })()")
+        t.hold(0.4)
+        _frame_pane(t, hold=2.0)
 
-        t.page.dblclick(bc.node("interactive_page"))
-        t.page.wait_for_selector("#preview iframe", timeout=15000)
+        t.click_node("interactive_page", double=True)
+        t.skip(True)
         t.page.frame_locator("#preview iframe").get_by_text(
             "the script ran").wait_for(timeout=15000)
-        t.snap("an HTML report page — its script runs, sandboxed")
-        t.hold(2.5)
+        t.hold(0.25)
+        t.skip(False)
+        _frame_pane(t, hold=2.2)
 
         t.dblclick_until("frame_pickle", "3 items")
-        t.snap("frame.pkl, summarized")
-        t.hold(2.0)
+        _frame_pane(t, hold=2.0)
+
+        t.hold(1.0)
+        t.finish_take()
     print("looking-at-outputs take recorded")
 
 

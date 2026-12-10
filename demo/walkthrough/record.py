@@ -1,7 +1,9 @@
-"""The walkthrough video: one continuous tour — run all, the failed rule's
-problem pane, a table preview, unfold a rule into its jobs, change a param
-and rebuild only that rule. Recorded as video (demo/gif.py walkthrough
---video); frames are captured too, so a GIF cut can be made from it."""
+"""The walkthrough video (#24): one continuous captioned tour on the same
+engine as the GIFs — run all (sped up), the failed rule's problem pane,
+a table preview, unfold a rule into its jobs, a param change, and a
+single-rule rebuild. Rendered with captions (`demo/gif.py walkthrough
+--video`); run without --video for a captionless GIF cut.
+"""
 import sys
 from pathlib import Path
 
@@ -10,62 +12,86 @@ from driver import Take, bc  # noqa: E402
 
 
 def main():
-    with Take("walkthrough", video=True) as t:
-        t.snap("snakeboard: a live board for a Snakemake pipeline")
-        t.hold(1.5)
-        t.run_all("Run all: statuses arrive job by job")
-        t.wait_errored_forecast()
-        t.click_node("forecast")
-        t.page.wait_for_timeout(1000)
-        t.snap("forecast failed: open its problem pane")
+    with Take("walkthrough") as t:
+        t.start_take()
+        t.caption("snakeboard: a live board for a Snakemake pipeline")
+        t.hold(1.2)
 
-        preview = t.dblclick_until("forecast", "Console")
-        assert "wind" in preview, preview[:300]
-        t.snap("exception, job log and captured console, in one place")
+        t.caption("Run all: statuses arrive job by job")
+        t.click("#run_all", dur=0.5)
+        t.speed(3)
+        t.until(t.node_has_class("forecast", "errored"), timeout=180)
+        t.speed(1)
+        t.wait_cut(t.run_over_js(), timeout=90)
+        t.cam_on(bc.node("forecast"), 1.6)
+        t.hold(1.2)
+        t.home()
+
+        t.caption("forecast failed: open its problem pane")
+        t.click_node("forecast", double=True)
+        t.preview_cut("Console")
+        t.frame_on("#preview > *", max_h=430, max_zoom=1.8, caption_band=True)
         t.hold(2.5)
+        t.home()
 
-        preview = t.dblclick_until("table", "sample")
-        assert "table.csv" in preview, preview[:300]
-        t.snap("every output previews in place: table.csv as a table")
+        t.caption("every output previews in place: table.csv as a table")
+        t.dblclick_until("table", "sample")
+        t.page.wait_for_selector("#preview iframe", timeout=15000)
+        t.js("(() => { let el = document.querySelector('#preview iframe');"
+             " while (el) { el.scrollTop = el.scrollHeight;"
+             "   el.scrollIntoView({block: 'center'});"
+             "   el = el.parentElement; } })()")
+        t.hold(0.4)
+        t.frame_on("#preview iframe", pad=24, max_zoom=1.7,
+                   caption_band=True)
         t.hold(2.5)
+        t.home()
 
-        t.click_node("slow")
+        t.caption("a pattern rule unfolds into its wildcard jobs")
         t.click_node("count")
-        t.page.wait_for_selector(
-            ".tb-node-toolbar button[data-action='unfold']",
-            state="visible", timeout=15000)
-        t.page.click(".tb-node-toolbar button[data-action='unfold']")
-        bc.wait_for(t.page,
-                    "document.querySelectorAll('.tb-branch').length === 3",
-                    "count unfolds into its 3 jobs", timeout=20)
-        t.snap("a pattern rule unfolds into its wildcard jobs")
+        t.until('document.querySelector(".tb-node-toolbar '
+                'button[data-action=\'unfold\']") !== null', timeout=15)
+        t.frame_on([".tb-node-toolbar", bc.node("count"), bc.node("slow")],
+                   max_zoom=1.7, caption_band=True)
+        t.hold(0.5)
+        t.click(".tb-node-toolbar button[data-action='unfold']", dur=0.4)
+        t.until("document.querySelectorAll('.tb-branch').length === 3",
+                timeout=20)
+        t.frame_on(".tb-branch", max_zoom=1.6, caption_band=True)
         t.hold(2.0)
+        t.home()
         t.page.keyboard.press("Escape")
+        t.hold(0.4)
 
+        t.caption("change count's param: factor 2 -> 3")
+        t.code_card("Snakefile", before="    params:",
+                    old="        factor=2,", new="        factor=3,")
+        t.hold(1.4)
         t.edit_snakefile("factor=2", "factor=3")
-        t.snap("change count's param: factor 2 -> 3")
-        t.wait_frames(
-            f"document.querySelector(\"{bc.node('count')}\")"
-            ".classList.contains('react-flow__node-outdated')",
-            "count outdated after the param change", timeout=90)
-        t.snap("the board notices on its own, and says why")
+        t.code_saved()
+        t.hold(0.8)
+        t.code_off()
+        t.wait_cut(t.node_has_class("count", "outdated"), timeout=90)
+
+        t.caption("the board notices on its own, and says why")
         t.click_node("count")
-        t.page.wait_for_timeout(1200)
-        t.snap("'Params have changed... before: 2 now: 3'")
+        t.preview_cut("before: 2 now: 3")
+        t.frame_on("#preview > *", max_h=420, max_zoom=1.8, caption_band=True)
         t.hold(2.5)
-        t.page.wait_for_selector(
-            ".tb-node-toolbar button[data-action='run']",
-            state="visible", timeout=15000)
-        t.page.click(".tb-node-toolbar button[data-action='run']")
-        t.wait_frames(
-            f"document.querySelector(\"{bc.node('count')}\")"
-            ".classList.contains('react-flow__node-uptodate')",
-            "count rebuilt with the new params", timeout=180)
-        t.click_node("slow")
-        t.click_node("count")
-        t.page.wait_for_timeout(1200)
-        t.snap("only count rebuilt. pip install snakeboard")
-        t.hold(2.5)
+        t.home()
+
+        t.caption("only count rebuilt. pip install snakeboard")
+        t.until('document.querySelector(".tb-node-toolbar '
+                'button[data-action=\'run\']") !== null', timeout=15)
+        t.frame_on([".tb-node-toolbar", bc.node("count"), bc.node("slow")],
+                   max_zoom=1.9, caption_band=True)
+        t.hold(0.5)
+        t.click(".tb-node-toolbar button[data-action='run']", dur=0.4)
+        t.wait_cut(t.node_has_class("count", "uptodate"), timeout=180)
+        t.home()
+        t.hold(1.5)
+
+        t.finish_take()
     print("walkthrough take recorded")
 
 

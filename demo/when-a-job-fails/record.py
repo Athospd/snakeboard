@@ -1,5 +1,8 @@
-"""When a job fails: forecast errors, its problem pane shows the exception,
-log and captured console; fix the rule, rerun only it, back to green."""
+"""When a job fails (#24): staged with `forecast` errored. Zoom the red
+node, the Problems tab framed, its row clicked through to the problem
+pane (exception, log, captured console), a code card fixes the rule, and
+only `forecast` reruns from its toolbar — back to green.
+"""
 import sys
 from pathlib import Path
 
@@ -10,38 +13,89 @@ BROKEN = 'raise ValueError("forecast needs a \'wind\' column; summary.txt has \'
 FIXED = 'open(output[0], "w").write(open(input[0]).read())'
 
 
+def _problem_row_center(t):
+    return t.js(
+        "(() => { const host = document.getElementById('problems');"
+        " const els = [...host.querySelectorAll('*')].filter(e => {"
+        "   const b = e.getBoundingClientRect();"
+        "   return b.width > 0 && b.height > 0 && e.innerText"
+        "     && e.innerText.includes('forecast'); });"
+        " if (!els.length) return null;"
+        " els.sort((a, b) => a.getBoundingClientRect().height"
+        "   - b.getBoundingClientRect().height);"
+        " const b = els[0].getBoundingClientRect();"
+        " return [b.x + b.width / 2, b.y + b.height / 2]; })()")
+
+
 def main():
     with Take("when-a-job-fails") as t:
-        t.snap("snakeboard, on examples/workflow")
-        t.hold(1.0)
-        t.run_all("Run all")
-        t.wait_errored_forecast()
-        t.snap("forecast is errored")
-        t.hold(1.0)
+        t.stage_built()
+        t.start_take()
+        t.hold(0.8)
 
-        preview = t.dblclick_until("forecast", "Console")
-        assert "wind" in preview, preview[:300]
-        t.snap("the problem pane: exception, log, console tail")
-        t.hold(2.5)
+        # forecast is red.
+        t.cam_on(bc.node("forecast"), 1.8)
+        t.hold(1.2)
+        t.home()
 
+        # The Problems tab lists it.
+        t.select_tab("problems")
+        t.until("document.getElementById('problems').innerText"
+                ".includes('forecast')", timeout=20)
+        t.frame_on("#problems", max_zoom=1.7)
+        t.hold(1.8)
+
+        # Its row: the board switches to Board and opens its problem pane.
+        at = _problem_row_center(t)
+        if at:
+            t.click(at=tuple(at), dur=0.4)
+        else:
+            t.home()
+            t.click_node("forecast", double=True)
+        t.preview_cut("RuleException")
+        t.frame_on("#preview > *", max_h=430, max_zoom=1.8)
+        t.hold(1.8)
+        t.home()
+
+        # Double-click: the value pane's problem view, with the console
+        # the board captured while the job ran (details mode has none).
+        t.click_node("forecast", double=True)
+        t.preview_cut("Console")
+        t.frame_on("#preview > *", max_h=430, max_zoom=1.8)
+        t.hold(1.6)
+
+        # The captured console: tag its <pre>, scroll to it, frame it.
+        t.js("(() => { const el = [...document.querySelectorAll("
+             "'#preview pre')].find(p => p.innerText.includes('jobid:'));"
+             " if (el) { el.id = 'demo-console';"
+             " el.scrollIntoView({block: 'center'}); } })()")
+        t.hold(0.4)
+        if t.js("!!document.getElementById('demo-console')"):
+            t.frame_on("#demo-console", pad=24, max_zoom=1.6)
+        t.hold(1.6)
+        t.home()
+
+        # The fix, as a code card.
+        t.code_card("Snakefile", before="", old=BROKEN, new=FIXED)
+        t.hold(1.4)
         t.edit_snakefile(BROKEN, FIXED)
-        t.snap("fix the rule in the Snakefile")
-        t.page.wait_for_timeout(2000)  # the poller re-reads; still errored
+        t.code_saved()
+        t.hold(0.8)
+        t.code_off()
+
+        # Rerun only forecast, from its toolbar.
         t.click_node("forecast")
-        t.page.wait_for_selector(
-            ".tb-node-toolbar button[data-action='run']",
-            state="visible", timeout=15000)
-        t.snap("Run this rule: only forecast rebuilds")
-        # forecast's toolbar sits under the legend panel; a JS click is
-        # the same gesture the user makes, without the interception
-        t.page.evaluate(
-            "document.querySelector(\".tb-node-toolbar button[data-action='run']\").click()")
-        t.wait_frames(
-            f"document.querySelector(\"{bc.node('forecast')}\")"
-            ".classList.contains('react-flow__node-uptodate')",
-            "forecast rebuilt after the fix", timeout=120)
-        t.snap("fixed, nothing else reran")
-        t.hold(2.0)
+        t.until('document.querySelector(".tb-node-toolbar '
+                'button[data-action=\'run\']") !== null', timeout=15)
+        t.frame_on([".tb-node-toolbar", bc.node("forecast"),
+                    bc.node("summary")], max_zoom=1.9)
+        t.hold(0.5)
+        t.click(".tb-node-toolbar button[data-action='run']", dur=0.4)
+        t.wait_cut(t.node_has_class("forecast", "uptodate"), timeout=180)
+        t.home()
+        t.hold(1.6)
+
+        t.finish_take()
     print("when-a-job-fails take recorded")
 
 

@@ -1,7 +1,8 @@
-"""The README hero take: run all, change `count`'s param, watch the board
-mark it (and its downstream) outdated with the reason, then rebuild only
-that rule. Recorded on examples/workflow (forecast fails on purpose; the
-hero is about `count`)."""
+"""The README hero take (#24): staged built; a code card changes `count`'s
+`factor` param on camera, the board marks it outdated with the reason in
+its details, and only `count` is rebuilt from its node toolbar. Wide shot
+only at the open and the close; every beat framed on its subject.
+"""
 import sys
 from pathlib import Path
 
@@ -11,41 +12,52 @@ from driver import Take, bc  # noqa: E402
 
 def main():
     with Take("readme") as t:
-        t.snap("snakeboard, on examples/workflow")
-        t.hold(1.5)
-        t.run_all("Run all: watch it arrive job by job")
-        t.wait_errored_forecast()
-        t.snap("built (forecast fails on purpose)")
-        t.hold(1.5)
+        t.stage_built()
+        t.start_take()
+        t.hold(0.8)
 
+        # The param change, as a code card over the dimmed board.
+        t.code_card("Snakefile", before="    params:",
+                    old="        factor=2,", new="        factor=3,")
+        t.hold(1.4)
         t.edit_snakefile("factor=2", "factor=3")
-        t.snap("count's param: factor 2 -> 3")
-        t.wait_frames(
-            f"document.querySelector(\"{bc.node('count')}\")"
-            ".classList.contains('react-flow__node-outdated')",
-            "count outdated after the param change", timeout=90)
-        t.snap("the poller noticed on its own")
+        t.code_saved()
+        t.hold(0.8)
+        t.code_off()
+
+        # The poller notices; cut the wait, land on the amber node.
+        t.wait_cut(t.node_has_class("count", "outdated"), timeout=90)
+        t.cam_on(bc.node("count"), 1.8)
         t.hold(1.0)
+        t.home()
 
+        # Why, in its details: params changed, before 2 now 3.
         t.click_node("count")
-        t.page.wait_for_timeout(1200)
-        t.snap("why: params changed, before 2 now 3")
-        t.hold(2.5)
+        t.preview_cut("before: 2 now: 3")
+        t.frame_on("#preview > *", max_h=420, max_zoom=1.8)
+        t.hold(2.2)
+        t.home()
 
-        t.page.wait_for_selector(
-            ".tb-node-toolbar button[data-action='run']",
-            state="visible", timeout=15000)
-        t.snap("Run this rule: only count rebuilds")
-        t.page.click(".tb-node-toolbar button[data-action='run']")
-        t.wait_frames(
-            f"document.querySelector(\"{bc.node('count')}\")"
-            ".classList.contains('react-flow__node-uptodate')",
-            "count rebuilt with the new params", timeout=180)
-        t.click_node("slow")
+        # Rerun only this rule, from its toolbar.
+        t.until('document.querySelector(".tb-node-toolbar '
+                'button[data-action=\'run\']") !== null', timeout=15)
+        t.frame_on([".tb-node-toolbar", bc.node("count"), bc.node("slow")],
+                   max_zoom=1.9)
+        t.hold(0.5)
+        t.click(".tb-node-toolbar button[data-action='run']", dur=0.4)
+        t.wait_cut(t.node_has_class("count", "uptodate"), timeout=180)
+        t.home()
+        t.hold(0.6)
+
+        # Back up to date; slow/table/summary stay outdated until run.
         t.click_node("count")
-        t.page.wait_for_timeout(1200)
-        t.snap("count rebuilt; slow/table/summary stay outdated until run")
-        t.hold(2.0)
+        t.preview_cut("count — uptodate")
+        t.frame_on("#preview > *", max_h=380, max_zoom=1.8)
+        t.hold(1.8)
+        t.home()
+        t.hold(1.4)
+
+        t.finish_take()
     print("readme take recorded")
 
 
