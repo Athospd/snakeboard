@@ -83,7 +83,11 @@ class Take:
     def _copy(src: Path, dest: Path) -> Path:
         shutil.copytree(src, dest, ignore=shutil.ignore_patterns(
             ".snakemake", ".snakeboard", "raw", "count", "slow", "logs",
-            "summary.txt", "table.csv", "forecast.txt", "out", "results"))
+            "summary.txt", "table.csv", "forecast.txt", "out", "results",
+            # preview-gallery outputs (the rich-preview showcase take)
+            "table.tsv", "data.json", "notes.txt", "big.txt", "plot.png",
+            "page.html", "blob.bin", "logged.txt", "nested.json",
+            "interactive.html", "frame.pkl", "array.npy"))
         return dest
 
     def __exit__(self, *exc):

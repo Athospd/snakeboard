@@ -16,7 +16,7 @@ frames, GIFs and videos are **not** committed on `main` (each take's
 |---|---|---|
 | `readme/` | `readme.gif` | The README/PyPI hero: Run all, then `count`'s param change (`factor=2` → `3`) marks it and its downstream outdated with the reason, and only `count` is rebuilt. ~20 s at 960 px |
 | `when-a-job-fails/` | `when-a-job-fails.gif` | `forecast` errored; its problem pane (exception, log, captured console); fix the rule, rerun only it |
-| `looking-at-outputs/` | `looking-at-outputs.gif` | `table.csv` as a table, `count`'s recorded metadata, `count` unfolded into its 3 jobs |
+| `looking-at-outputs/` | `looking-at-outputs.gif` | On `preview-gallery`: `table.csv` as an interactive table, `plot.png` embedded, `nested.json` as a tree, a scripted HTML report page in its sandbox, and `frame.pkl` summarized |
 | `why-it-reruns/` | `why-it-reruns.gif` | The details pane's specific sentences after a param change: "before: 2 now: 3", downstream outdated |
 | `running/` | `running.gif` | Run all live job by job, Stop mid-run (lock freed), Run all again completes |
 | `walkthrough/` | `walkthrough.mp4` | The full tour as one video: run, failure, previews, unfold, param change, single-rule rebuild |

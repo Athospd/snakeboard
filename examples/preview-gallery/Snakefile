@@ -59,9 +59,38 @@ rule plot:
     output:
         "plot.png",
     run:
-        import base64
-        png = base64.b64decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
+        # a tiny bar chart drawn with stdlib zlib/struct (no deps):
+        # white ground, slate axes, three steel-blue bars
+        import struct
+        import zlib
+
+        W, H = 320, 200
+        bars = [40, 95, 62]
+        px = bytearray(b"\xff\xff\xff" * W * H)
+
+        def rect(x0, y0, x1, y1, rgb):
+            for y in range(max(y0, 0), min(y1, H)):
+                row = y * W * 3
+                for x in range(max(x0, 0), min(x1, W)):
+                    px[row + x * 3:row + x * 3 + 3] = bytes(rgb)
+
+        steel = (70, 130, 180)
+        for i, h in enumerate(bars):
+            x0 = 50 + i * 80
+            rect(x0, H - 30 - h, x0 + 48, H - 30, steel)
+        rect(39, 20, 41, H - 30, (51, 65, 85))     # y axis
+        rect(39, H - 32, W - 30, H - 30, (51, 65, 85))  # x axis
+        raw = b"".join(b"\x00" + bytes(px[y * W * 3:(y + 1) * W * 3])
+                       for y in range(H))
+
+        def chunk(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data
+                    + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+
+        png = (b"\x89PNG\r\n\x1a\n"
+               + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(raw))
+               + chunk(b"IEND", b""))
         open(output[0], "wb").write(png)
 
 
