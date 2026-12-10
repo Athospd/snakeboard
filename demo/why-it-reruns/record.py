@@ -1,6 +1,8 @@
-"""Why a rule reruns: after a build, change count's param and read the
-details pane's specific sentences — params have changed (before/after) —
-with slow, table and summary outdated downstream of it."""
+"""Why a rule reruns (#24): staged built; opens on `count`'s up-to-date
+details (no reason), a code card changes its `factor` param on camera,
+then the details pane zoomed on the specific sentence — "before: 2 now:
+3" — and `table`'s downstream reason. Ends reading reasons; no rerun.
+"""
 import sys
 from pathlib import Path
 
@@ -10,31 +12,48 @@ from driver import Take, bc  # noqa: E402
 
 def main():
     with Take("why-it-reruns") as t:
-        t.snap("snakeboard, on examples/workflow")
-        t.hold(1.0)
-        t.run_all("Run all")
-        t.wait_errored_forecast()
+        t.stage_built()
+        t.start_take()
+        t.hold(0.8)
 
+        # count, up to date: its details say so, and nothing more.
         t.click_node("count")
-        t.page.wait_for_timeout(1200)
-        t.snap("count, up to date: its details say so")
+        t.preview_cut("count — uptodate")
+        t.frame_on("#preview > *", max_h=380, max_zoom=1.8)
         t.hold(2.0)
+        t.home()
 
+        # The param change, as a code card over the dimmed board.
+        t.code_card("Snakefile", before="    params:",
+                    old="        factor=2,", new="        factor=3,")
+        t.hold(1.4)
         t.edit_snakefile("factor=2", "factor=3")
-        t.snap("change factor 2 -> 3 in the Snakefile")
-        t.wait_frames(
-            f"document.querySelector(\"{bc.node('count')}\")"
-            ".classList.contains('react-flow__node-outdated')",
-            "count outdated after the param change", timeout=90)
-        t.click_node("slow")
-        t.click_node("count")
-        t.page.wait_for_timeout(1200)
-        t.snap("count: 'Params have changed... before: 2 now: 3'")
-        t.hold(3.0)
+        t.code_saved()
+        t.hold(0.8)
+        t.code_off()
 
-        t.dblclick_until("count", "(params changed)")
-        t.snap("the same reason, next to the output and its provenance")
-        t.hold(2.5)
+        # The poller notices on its own; the wait is cut out.
+        t.wait_cut(t.node_has_class("count", "outdated"), timeout=90)
+        t.cam_on(bc.node("count"), 1.8)
+        t.hold(1.0)
+        t.home()
+
+        # count's reason, in its details: before 2, now 3.
+        t.click_node("count")
+        t.preview_cut("before: 2 now: 3")
+        t.frame_on("#preview > *", max_h=420, max_zoom=1.8)
+        t.hold(2.2)
+        t.home()
+
+        # Downstream: table is outdated because count's outputs moved.
+        t.click_node("table")
+        t.preview_cut("Input files updated by another job")
+        t.frame_on("#preview > *", max_h=420, max_zoom=1.8)
+        t.hold(2.2)
+        t.home()
+        t.hold(1.2)
+
+        t.finish_take()
     print("why-it-reruns take recorded")
 
 

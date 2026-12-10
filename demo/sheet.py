@@ -1,10 +1,10 @@
-"""Contact sheet of a take's frames, to review it without watching it:
-every <step>-th frame of `demo/<take>/build/frames/`, in a grid.
+"""Contact sheet of a take's *finished cut*, to review it without watching
+it: a rendered frame every <step> seconds (targetsboard's sheet.py picks
+by time too).
 
-    python demo/sheet.py <take> <sheet.png> [step]
-
-Frames are the zero-padded PNGs a take's record.py leaves behind.
+    python demo/sheet.py <take> <sheet.png> [step-seconds]
 """
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -13,21 +13,36 @@ from PIL import Image, ImageDraw
 DEMO = Path(__file__).resolve().parent
 
 
-def sheet(frames_dir: Path, out: Path, step=12, cols=4, cell=(480, 270)):
-    paths = sorted(Path(frames_dir).glob("[0-9]*.png"))[::step]
-    if not paths:
-        raise SystemExit(f"no frames in {frames_dir}")
+def _load_assemble():
+    spec = importlib.util.spec_from_file_location(
+        "assemble", DEMO / "assemble.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def sheet(take, out, step=3.0, cols=4, cell=(480, 270)):
+    asm = _load_assemble()
+    build = DEMO / take / "build"
+    tl = asm.Timeline(str(build))
+    samples = tl.samples()
+    total = len(samples) / asm.FPS
+    picks, t = [], 0.4
+    while t < total:
+        picks.append(t)
+        t += step
     w, h = cell
-    rows = (len(paths) + cols - 1) // cols
+    rows = (len(picks) + cols - 1) // cols
     canvas = Image.new("RGB", (w * cols, h * rows), "white")
     draw = ImageDraw.Draw(canvas)
-    for i, p in enumerate(paths):
-        im = Image.open(p).convert("RGB").resize(cell)
+    cache = {}
+    for i, at in enumerate(picks):
+        s = samples[min(len(samples) - 1, int(at * asm.FPS))]
+        im = asm.render(tl, str(build), s, cache, captions=False)
         x, y = (i % cols) * w, (i // cols) * h
-        canvas.paste(im, (x, y))
-        label = p.stem
-        draw.rectangle([x, y, x + 52, y + 22], fill="black")
-        draw.text((x + 5, y + 5), label, fill="white")
+        canvas.paste(im.convert("RGB").resize(cell), (x, y))
+        draw.rectangle([x, y, x + 64, y + 22], fill="black")
+        draw.text((x + 5, y + 5), f"{at:.0f}s", fill="white")
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out)
     return out
@@ -36,10 +51,10 @@ def sheet(frames_dir: Path, out: Path, step=12, cols=4, cell=(480, 270)):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 2:
-        raise SystemExit("usage: python demo/sheet.py <take> <sheet.png> [step]")
-    step = int(argv[2]) if len(argv) > 2 else 12
-    out = sheet(DEMO / argv[0] / "build" / "frames", Path(argv[1]), step=step)
-    print(out)
+        raise SystemExit("usage: python demo/sheet.py <take> <sheet.png> "
+                         "[step-seconds]")
+    step = float(argv[2]) if len(argv) > 2 else 3.0
+    print(sheet(argv[0], Path(argv[1]), step=step))
 
 
 if __name__ == "__main__":

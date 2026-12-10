@@ -1,5 +1,8 @@
-"""Running your pipeline: Run all goes live job by job, Stop kills the
-run mid-slow and frees the lock, and a second Run all completes."""
+"""Running your pipeline (#24): staged *mid-run* — recording starts with
+`slow` live on the board. Zoom it while its branches count up, Stop kills
+the run and frees the lock, and a second Run all (sped up, wait cut)
+completes. Opens on a running pipeline, unlike every other take.
+"""
 import sys
 from pathlib import Path
 
@@ -9,28 +12,34 @@ from driver import Take, bc  # noqa: E402
 
 def main():
     with Take("running") as t:
-        t.snap("snakeboard, on examples/workflow")
-        t.hold(1.0)
-        t.run_all("Run all: live, job by job")
-        t.wait_frames(
-            f"document.querySelector(\"{bc.node('slow')}\")"
-            ".classList.contains('react-flow__node-running')",
-            "slow shows running", timeout=90)
-        t.snap("slow is running; branches count up live")
-        t.hold(1.5)
+        # Off-camera: start the run, wait until `slow` is live on the board.
+        t.stage_run_all()
+        bc.wait_for(t.page, t.node_has_class("slow", "running"),
+                    "slow running (staging)", timeout=120)
 
-        t.snap("Stop: the whole job tree dies, the lock frees")
-        t.page.click("#stop")
-        t.wait_frames(
-            "document.getElementById('info').innerText.includes('run going: False')",
-            "Stop ends the run", timeout=60)
-        t.snap("stopped: nothing left running")
-        t.hold(1.5)
+        t.start_take()
+        t.hold(0.8)
 
-        t.run_all("Run all again: starts cleanly")
-        t.wait_errored_forecast()
-        t.snap("completed (forecast fails on purpose)")
-        t.hold(1.5)
+        # Live: zoom the running rule and its upstream while it works.
+        t.frame_on([bc.node("slow"), bc.node("count")], max_zoom=1.7)
+        t.hold(2.0)
+        t.home()
+
+        # Stop: the whole job tree dies, the lock frees.
+        t.click("#stop", dur=0.5)
+        t.wait_cut(t.run_over_js(), timeout=90)
+        t.hold(0.8)
+
+        # Run all again; the completion is sped up and its wait cut.
+        t.click("#run_all", dur=0.5)
+        t.speed(3)
+        t.wait_cut(f"{t.node_has_class('forecast', 'errored')} && "
+                   f"{t.run_over_js()}", timeout=180)
+        t.speed(1)
+        t.home()
+        t.hold(1.6)
+
+        t.finish_take()
     print("running take recorded")
 
 
