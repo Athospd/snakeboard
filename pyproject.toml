@@ -26,6 +26,7 @@ dependencies = [
     "snakemake>=9.27.2,<10",
     "shiny>=1.9.0",
     "htmltools>=0.5.0",
+    "faicons>=0.2.0",
 ]
 
 # Only for tests/browser_check.py (the browser checks); the board itself
@@ -36,7 +37,7 @@ test = ["playwright>=1.40", "pillow>=10"]
 # itables DataTables in the sandboxed preview frame, parquet/pickle/
 # numpy summaries through pandas. Without the extra the board still
 # previews everything, statically.
-preview = ["itables>=2.0", "pandas>=2.0"]
+preview = ["itables>=2.0", "pandas>=2.0", "reactable>=0.1.6"]
 
 [project.scripts]
 snakeboard = "snakeboard.__main__:main"

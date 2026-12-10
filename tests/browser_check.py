@@ -686,12 +686,10 @@ def scenario_f(browser, shots):
                   f"Nord light body-bg #eceff4, got {body_bg!r}", page)
             say("  Nord light:", body_bg)
 
-            # the toggle is a web component; its button lives in shadow
-            # DOM and a host-element click misses it (a user clicks the
-            # visible sun/moon button itself)
-            page.evaluate(
-                "document.getElementById('dark_mode').shadowRoot"
-                ".querySelector('button').click()")
+            # the top bar's sun/moon action button (targetsboard's
+            # theme_ui shape: a plain button flipping the hidden
+            # bslib dark-mode input server-side)
+            page.click("#mode")
             wait_for(page, "document.documentElement.getAttribute('data-bs-theme') === 'dark'",
                      "dark mode flips the page", timeout=15)
             wait_for(page, "Array.from(document.querySelectorAll('*'))"
@@ -732,7 +730,7 @@ def scenario_f(browser, shots):
                   f"forced theme picked, got {picked!r}", page)
             wait_for(page, "document.documentElement.getAttribute('data-bs-theme') === 'dark'",
                      "a dark-only theme starts dark", timeout=15)
-            check(not page.locator("#dark_mode").is_visible(),
+            check(not page.locator("#mode").is_visible(),
                   "the mode switch is hidden for a dark-only theme", page)
             say("  forced Darkly: starts dark, switch hidden")
             check_console_clean(page, "F-forced")
@@ -928,16 +926,28 @@ def scenario_i(browser, shots):
                      "forecast errored after the run", timeout=180)
             page.wait_for_timeout(3000)
 
+            # the refresh button rides in the address bar, icon-only
+            in_bar = page.evaluate(
+                "!!document.querySelector('.tb-address #refresh')")
+            check(in_bar, "the Refresh button is in the address bar", page)
+            say("  Refresh button in the address bar")
+
             page.locator('a[data-value="problems"]').click()
             wait_for(page, "document.getElementById('problems').innerText"
-                           ".includes('--forcerun forecast')",
-                     "the Problems tab lists forecast with its rerun command",
-                     timeout=20)
+                           ".includes('forecast')",
+                     "the Problems tab lists forecast", timeout=20)
             badge = page.evaluate(
-                "document.querySelector('a[data-value=\"problems\"]').innerText")
-            check("(1)" in badge,
-                  f"the Problems tab title carries the count, got {badge!r}", page)
-            say("  Problems tab:", badge.strip())
+                "document.querySelector('a[data-value=\"problems\"] "
+                ".badge')?.textContent")
+            badge_class = page.evaluate(
+                "document.querySelector('a[data-value=\"problems\"] "
+                ".badge')?.className")
+            check(badge == "1" and "text-bg-danger" in (badge_class or ""),
+                  f"the Problems badge shows the count, got {badge!r} "
+                  f"class={badge_class!r}", page)
+            say("  Problems badge:", badge, badge_class)
+            if page.locator("#problems .Reactable").count():
+                say("  Problems renders as a reactable table")
 
             page.locator('a[data-value="script"]').click()
             wait_for(page, "document.getElementById('script_view').innerText"

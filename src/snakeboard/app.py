@@ -21,12 +21,51 @@ from urllib.parse import parse_qs
 from htmltools import HTMLDependency
 from shiny import App, reactive, render, ui
 
+from faicons import icon_svg
+
 from . import events as board_events
 from . import graph
 from . import previews
 from . import recorder
 from . import themes as board_themes
 from . import timeline as board_timeline
+
+try:  # the `preview` extra: the Problems tab as a reactable table
+    from reactable import JS as _ReactableJS
+    from reactable import Column as _ReactableColumn
+    from reactable import Reactable as _Reactable
+    HAVE_REACTABLE = True
+except Exception:
+    HAVE_REACTABLE = False
+
+# The top bar's theme cluster + address bar styling, translated from
+# targetsboard's index.css (.tb-theme, .tb-mode-button, .tb-address):
+# Bootstrap variables only, so every theme/mode follows.
+CHROME_CSS = """
+.tb-theme .form-group { margin-bottom: 0; }
+.tb-theme .control-label, .tb-theme .form-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+.tb-theme select.form-control, .tb-theme select.form-select {
+  width: auto; padding: 0.25rem 2rem 0.25rem 0.5rem;
+  font-size: 0.875rem; color: var(--bs-body-color);
+  background-color: var(--bs-body-bg);
+}
+[data-bs-theme="dark"] .tb-mode-button .tb-mode-light,
+:root:not([data-bs-theme="dark"]) .tb-mode-button .tb-mode-dark {
+  display: none;
+}
+.tb-mode-button svg { width: 1em; height: 1em; vertical-align: -0.125em; }
+.tb-address-bar { margin: 0 0 0.5rem; }
+.tb-address { flex: 1 1 auto; width: 100%; min-width: min(22rem, 100%);
+  max-width: min(40rem, 100%); flex-wrap: nowrap; }
+.tb-address .tb-address-path {
+  font-family: var(--bs-font-monospace); text-overflow: ellipsis;
+}
+.tb-address .btn { white-space: nowrap; }
+.tb-board-pane .card-body { padding: 0; }
+"""
 
 try:  # the `preview` extra: interactive data frames (issue #5)
     import itables
@@ -173,7 +212,7 @@ def widget(config):
             f'<script id="flow_configuration" type="application/json">{json.dumps(config)}</script>'
         ),
         *DEPENDENCIES,
-        style="height: 100%; min-height: 320px; border: 1px solid #ddd;",
+        style="height: 100%; min-height: 320px;",
     )
 
 
@@ -478,61 +517,94 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
             qmode if qmode in ("light", "dark") else "light")
         cfg = {"forced": forced_theme is not None, "current": effective,
                "darkOnly": dark_only}
-        dark_widget = ui.input_dark_mode(id="dark_mode", mode=initial_mode)
+        # The theme cluster, translated from targetsboard's theme_ui:
+        # a native select and a plain action button carrying sun/moon
+        # icons (one shown per mode, by CSS), beside bslib's hidden
+        # dark-mode input which actually holds the mode. The visible
+        # button flips it server-side (see _mode_toggled).
+        mode_button = ui.input_action_button(
+            "mode", None,
+            icon=ui.span(
+                ui.span(icon_svg("sun"), class_="tb-mode-light"),
+                ui.span(icon_svg("moon"), class_="tb-mode-dark")),
+            title="Light or dark mode",
+            class_="btn-sm tb-mode-button")
         if dark_only:
-            dark_widget = ui.div(dark_widget, style="display: none;")
+            mode_button = ui.div(mode_button, style="display: none;")
+        theme_cluster = ui.div(
+            ui.input_select(
+                "theme_pick", "Theme",
+                choices=board_themes.theme_choices(), selected=effective,
+                selectize=False, width="auto"),
+            mode_button,
+            ui.div(ui.input_dark_mode(id="dark_mode", mode=initial_mode),
+                   class_="d-none"),
+            class_="tb-theme d-flex align-items-center gap-2")
         # Layout parity with targetsboard (issue #19): top bar (brand,
         # theme picker, dark toggle), "Control Panel" sidebar (run
         # controls, run summary), a workflow bar, then a tab card —
         # Board (graph + fixed preview sidebar), Problems, Log
         # (timeline + console), Script. All Shiny/bslib primitives.
         topbar = ui.div(
+            ui.tags.style(CHROME_CSS),
             ui.span("snakeboard", class_="fw-bold"),
-            ui.div(
-                ui.input_select(
-                    "theme_pick", "",
-                    choices=board_themes.theme_choices(), selected=effective,
-                    width="190px"),
-                dark_widget,
-                style="display:flex;gap:8px;align-items:center;"),
+            theme_cluster,
             style="display:flex;justify-content:space-between;"
                   "align-items:center;width:100%;")
         return ui.page_sidebar(
             ui.sidebar(
                 ui.tags.script(
                     f"window.__sbTheme = {json.dumps(cfg)};"),
-                ui.input_action_button("run_all", "Run all"),
-                ui.input_action_button("stop", "Stop"),
+                ui.input_action_button("run_all", "Run all",
+                                       icon=icon_svg("play")),
+                ui.input_action_button("stop", "Stop",
+                                       icon=icon_svg("stop")),
                 ui.hr(),
                 ui.output_ui("info"),
                 ui.output_ui("runs_list"),
                 title="Control Panel",
                 width=260,
             ),
+            # The workflow bar, translated from targetsboard's script
+            # bar (script_ui): an input group with the icon-only
+            # Refresh beside the path as a readonly address field.
+            # (No Load/suggestions: switching workflows is a folder
+            # change, decided against earlier.)
             ui.div(
-                ui.input_action_button("refresh", "Refresh"),
-                ui.span(str(workflow_dir), class_="text-muted small"),
-                style="display:flex;gap:8px;align-items:center;"
-                      "margin-bottom:8px;"),
+                ui.div(
+                    ui.input_action_button(
+                        "refresh", None, icon=icon_svg("rotate-right"),
+                        title="Refresh: read the workflow again"),
+                    ui.tags.input(
+                        type="text", readonly="readonly",
+                        class_="form-control tb-address-path",
+                        value=str(workflow_dir),
+                        **{"aria-label": "Workflow", "spellcheck": "false"}),
+                    class_="input-group input-group-sm tb-address"),
+                class_="tb-address-bar d-flex align-items-center gap-2"),
             ui.navset_card_underline(
                 ui.nav_panel(
                     "Board",
-                    ui.layout_sidebar(
-                        ui.sidebar(
-                            ui.output_ui("preview"),
-                            position="right", width=400,
-                            title="Details / value / problem"),
-                        widget(configuration(
-                            initial,
-                            board_events.idle_statuses(
-                                initial, initial_errors),
-                            color_mode="dark" if initial_mode == "dark"
-                            else "light")),
-                    ),
+                    # padding 0, as targetsboard's tb-board-pane: the
+                    # graph takes the whole card area, edge to edge
+                    ui.card_body(
+                        ui.layout_sidebar(
+                            ui.sidebar(
+                                ui.output_ui("preview"),
+                                position="right", width=400,
+                                title="Details / value / problem"),
+                            widget(configuration(
+                                initial,
+                                board_events.idle_statuses(
+                                    initial, initial_errors),
+                                color_mode="dark" if initial_mode == "dark"
+                                else "light")),
+                            class_="p-0"),
+                        padding=0, class_="tb-board-pane"),
                     value="board"),
                 ui.nav_panel(
                     ui.span("Problems ",
-                            ui.output_text("problems_count", inline=True)),
+                            ui.output_ui("problems_count", inline=True)),
                     ui.output_ui("problems"),
                     value="problems"),
                 ui.nav_panel(
@@ -590,6 +662,17 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
         @reactive.event(lambda: current_color_mode())
         async def _mode_changed():
             await redraw()
+
+        @reactive.effect
+        @reactive.event(lambda: input.mode() if "mode" in input else None)
+        def _mode_toggled():
+            # the top bar's sun/moon button flips bslib's hidden
+            # dark-mode input, which owns the page mode (and its
+            # change redraws the widget in the new color_mode)
+            if theme_dark_only:
+                return
+            ui.update_dark_mode(
+                "light" if current_color_mode() == "dark" else "dark")
 
         def _widget_input(name):
             return getattr(input, name)() if name in input else None
@@ -805,10 +888,12 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
             ]
             return ui.div(*[ui.p(line, class_="small") for line in lines])
 
-        @render.text
+        @render.ui
         def problems_count():
             n = len(errors())
-            return f"({n})" if n else ""
+            if not n:
+                return ui.span()
+            return ui.span(str(n), class_="badge ms-1 text-bg-danger")
 
         @render.ui
         def problems():
@@ -816,6 +901,46 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
             if not errs:
                 return ui.p("No problems — nothing has errored in the "
                             "last watched run.")
+            if HAVE_REACTABLE:
+                # targetsboard's shape: a reactable table, row click
+                # sends the rule name (board_table's row_click_js).
+                # reactable-py wants a DataFrame and Column(id, name).
+                try:
+                    import pandas as _pd
+                except Exception:
+                    _pd = None
+            if HAVE_REACTABLE and _pd is not None:
+                records = {"rule": [], "problem": [], "message": [],
+                           "log": []}
+                for name in sorted(errs):
+                    e = errs[name]
+                    records["rule"].append(name)
+                    records["problem"].append("Error")
+                    records["message"].append(
+                        (e.get("detail") or e["job"].get("msg", ""))
+                        .splitlines()[0][:300] if (e.get("detail")
+                                                   or e["job"].get("msg"))
+                        else "")
+                    records["log"].append(", ".join(e["job"].get("log", [])))
+                return _Reactable(
+                    _pd.DataFrame(records),
+                    columns=[
+                        _ReactableColumn(id="rule", name="Rule",
+                                         min_width=120),
+                        _ReactableColumn(id="problem", name="Problem",
+                                         width=130),
+                        _ReactableColumn(id="message", name="Message",
+                                         min_width=300),
+                        _ReactableColumn(id="log", name="Log",
+                                         min_width=180),
+                    ],
+                    default_page_size=50,
+                    wrap=False,
+                    on_click=_ReactableJS(
+                        "function(row) { if (row && row.values && "
+                        "row.values.rule) Shiny.setInputValue("
+                        "'problem_focus', row.values.rule, "
+                        "{priority: 'event'}); }"))
             parts = []
             s = state()
             for name in sorted(errs):

@@ -19,6 +19,16 @@
   through to details), Log (timeline + replay + console), Script
   (the Snakefile as on disk). Page is fillable; all Shiny/Bootstrap
   primitives, no widget-bundle change. Demo takes re-recorded.
+- Board chrome details, translated from targetsboard's markup:
+  icon-only Refresh in an `input-group-sm` address bar beside the
+  workflow path; the theme cluster as upstream's `theme_ui` (native
+  select + sun/moon action button flipping bslib's hidden
+  dark-mode input, aligned by flex utilities); the canvas pane
+  padding-free (`card_body(padding=0)` + `layout_sidebar(p-0)`);
+  faicons icons on Run all/Stop/Refresh/mode. Problems tab renders
+  as a reactable table when the preview extra is installed (div
+  list otherwise). The looking-at-outputs demo take now showcases
+  the rich preview-gallery workflow (table/plot/HTML/JSON/pickle).
 
 ## [0.1.1] - 2026-12-09
 
