@@ -30,10 +30,15 @@ from . import recorder
 from . import themes as board_themes
 from . import timeline as board_timeline
 
-try:  # the `preview` extra: the Problems tab as a reactable table
+try:  # the `preview` extra: the Problems tab as a reactable table. A
+    # reactable-py Reactable is a Props object, not an htmltools Tag, so
+    # it must go through shinywidgets (output_widget + render_reactable);
+    # returned from render.ui it would print its repr as page text (#25).
     from reactable import JS as _ReactableJS
     from reactable import Column as _ReactableColumn
     from reactable import Reactable as _Reactable
+    from shinywidgets import output_widget as _output_widget
+    from shinywidgets import render_reactable as _render_reactable
     HAVE_REACTABLE = True
 except Exception:
     HAVE_REACTABLE = False
@@ -605,7 +610,8 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                 ui.nav_panel(
                     ui.span("Problems ",
                             ui.output_ui("problems_count", inline=True)),
-                    ui.output_ui("problems"),
+                    _output_widget("problems") if HAVE_REACTABLE
+                    else ui.output_ui("problems"),
                     value="problems"),
                 ui.nav_panel(
                     "Log",
@@ -895,69 +901,73 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                 return ui.span()
             return ui.span(str(n), class_="badge ms-1 text-bg-danger")
 
-        @render.ui
-        def problems():
-            errs = errors()
-            if not errs:
-                return ui.p("No problems — nothing has errored in the "
-                            "last watched run.")
-            if HAVE_REACTABLE:
-                # targetsboard's shape: a reactable table, row click
-                # sends the rule name (board_table's row_click_js).
-                # reactable-py wants a DataFrame and Column(id, name).
-                try:
-                    import pandas as _pd
-                except Exception:
-                    _pd = None
-            if HAVE_REACTABLE and _pd is not None:
-                records = {"rule": [], "problem": [], "message": [],
-                           "log": []}
-                for name in sorted(errs):
-                    e = errs[name]
-                    records["rule"].append(name)
-                    records["problem"].append("Error")
-                    records["message"].append(
-                        (e.get("detail") or e["job"].get("msg", ""))
-                        .splitlines()[0][:300] if (e.get("detail")
-                                                   or e["job"].get("msg"))
-                        else "")
-                    records["log"].append(", ".join(e["job"].get("log", [])))
-                return _Reactable(
-                    _pd.DataFrame(records),
-                    columns=[
-                        _ReactableColumn(id="rule", name="Rule",
-                                         min_width=120),
-                        _ReactableColumn(id="problem", name="Problem",
-                                         width=130),
-                        _ReactableColumn(id="message", name="Message",
-                                         min_width=300),
-                        _ReactableColumn(id="log", name="Log",
-                                         min_width=180),
-                    ],
-                    default_page_size=50,
-                    wrap=False,
-                    on_click=_ReactableJS(
-                        "function(row) { if (row && row.values && "
-                        "row.values.rule) Shiny.setInputValue("
-                        "'problem_focus', row.values.rule, "
-                        "{priority: 'event'}); }"))
-            parts = []
-            s = state()
+        def _problems_table(errs):
+            # targetsboard's shape: a reactable table, row click sends
+            # the rule name (board_table's row_click_js). reactable-py
+            # wants a DataFrame and Column(id, name).
+            import pandas as _pd
+
+            records = {"rule": [], "problem": [], "message": [],
+                       "log": []}
             for name in sorted(errs):
                 e = errs[name]
-                detail = e.get("detail") or e["job"].get("msg", "")
-                logs = e["job"].get("log", [])
-                parts.append(ui.div(
-                    ui.h6(f"{name} — errored"),
-                    ui.pre(detail[:1000]),
-                    *[ui.p(f"log: {log}") for log in logs],
-                    ui.pre(graph.rerun_command(name, cores=runner.cores)),
-                    ui.tags.button(
-                        "Show details", class_="btn btn-sm btn-outline-secondary",
-                        onclick="Shiny.setInputValue('problem_focus', "
-                                f"'{name}', {{priority: 'event'}})"),
-                    ui.hr()))
-            return ui.div(*parts)
+                records["rule"].append(name)
+                records["problem"].append("Error")
+                records["message"].append(
+                    (e.get("detail") or e["job"].get("msg", ""))
+                    .splitlines()[0][:300] if (e.get("detail")
+                                               or e["job"].get("msg"))
+                    else "")
+                records["log"].append(", ".join(e["job"].get("log", [])))
+            return _Reactable(
+                _pd.DataFrame(records),
+                columns=[
+                    _ReactableColumn(id="rule", name="Rule",
+                                     min_width=120),
+                    _ReactableColumn(id="problem", name="Problem",
+                                     width=130),
+                    _ReactableColumn(id="message", name="Message",
+                                     min_width=300),
+                    _ReactableColumn(id="log", name="Log",
+                                     min_width=180),
+                ],
+                default_page_size=50,
+                wrap=False,
+                on_click=_ReactableJS(
+                    "function(row) { if (row && row.values && "
+                    "row.values.rule) Shiny.setInputValue("
+                    "'problem_focus', row.values.rule, "
+                    "{priority: 'event'}); }"))
+
+        if HAVE_REACTABLE:
+            @_render_reactable
+            def problems():
+                return _problems_table(errors())
+        else:
+            @render.ui
+            def problems():
+                errs = errors()
+                if not errs:
+                    return ui.p("No problems — nothing has errored in the "
+                                "last watched run.")
+                parts = []
+                for name in sorted(errs):
+                    e = errs[name]
+                    detail = e.get("detail") or e["job"].get("msg", "")
+                    logs = e["job"].get("log", [])
+                    parts.append(ui.div(
+                        ui.h6(f"{name} — errored"),
+                        ui.pre(detail[:1000]),
+                        *[ui.p(f"log: {log}") for log in logs],
+                        ui.pre(graph.rerun_command(name,
+                                                   cores=runner.cores)),
+                        ui.tags.button(
+                            "Show details",
+                            class_="btn btn-sm btn-outline-secondary",
+                            onclick="Shiny.setInputValue('problem_focus', "
+                                    f"'{name}', {{priority: 'event'}})"),
+                        ui.hr()))
+                return ui.div(*parts)
 
         @reactive.effect
         @reactive.event(lambda: input.problem_focus()
