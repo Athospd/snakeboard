@@ -122,6 +122,55 @@ class TestValueParts(unittest.TestCase):
         self.assertIn("dict · 2 keys", markup)
         self.assertIn("coef", markup)
 
+    def test_card_facts_helpers(self):
+        self.assertEqual(board_app._format_size(42), "42 B")
+        self.assertEqual(board_app._format_size(1500), "1.5 kB")
+        self.assertEqual(board_app._format_size(2_500_000), "2.5 MB")
+        md = {"starttime": 1_700_000_000.0, "endtime": 1_700_000_002.5}
+        self.assertEqual(board_app._md_seconds(md), 2.5)
+        self.assertIsNone(board_app._md_seconds({}))
+        from datetime import datetime, timezone
+        label = board_app._built_label(
+            {"endtime": datetime(2026, 12, 10, 19, 30, tzinfo=timezone.utc)})
+        self.assertEqual(label, "built 2026-12-10 19:30")
+        self.assertIsNone(board_app._built_label({}))
+
+    def test_job_outputs_branch_gating(self):
+        # _job_outputs: all branches under the cap, one job's outputs
+        # when picked, and the too-large gate falling back to job 1
+        class Rule:
+            def __init__(self, outputs, jobs):
+                self.outputs = outputs
+                self.jobs_info = {"list": jobs}
+
+        def out(name):
+            return {"output_file": name}
+
+        jobs = [{"outputs": ["a.txt"], "wildcards": {"s": "a"}},
+                {"outputs": ["b.txt"], "wildcards": {"s": "b"}}]
+        rule = Rule([out("a.txt"), out("b.txt")], jobs)
+        with tempfile.TemporaryDirectory() as td:
+            wf = Path(td)
+            (wf / "a.txt").write_text("x" * 10, encoding="utf-8")
+            (wf / "b.txt").write_text("y" * 10, encoding="utf-8")
+            outs, _jobs, effective, too_large = board_app._job_outputs(
+                rule, None, wf)
+            self.assertEqual([o["output_file"] for o in outs],
+                             ["a.txt", "b.txt"])
+            self.assertIsNone(effective)
+            self.assertFalse(too_large)
+            outs, _jobs, effective, _tl = board_app._job_outputs(
+                rule, 2, wf)
+            self.assertEqual([o["output_file"] for o in outs], ["b.txt"])
+            self.assertEqual(effective, 2)
+            # over the cap: All falls back to job 1 and reports the gate
+            (wf / "a.txt").write_bytes(b"x" * (board_app.ALL_BRANCHES_CAP + 1))
+            outs, _jobs, effective, too_large = board_app._job_outputs(
+                rule, None, wf)
+            self.assertTrue(too_large)
+            self.assertEqual(effective, 1)
+            self.assertEqual([o["output_file"] for o in outs], ["a.txt"])
+
     def test_itables_iframe_when_stack_available(self):
         if not (board_app.HAVE_ITABLES and HAVE_PANDAS):
             self.skipTest("preview extra not installed")

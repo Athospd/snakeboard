@@ -19,7 +19,7 @@ def main():
         # count, up to date: its details say so, and nothing more.
         t.click_node("count")
         t.preview_cut("count — uptodate")
-        t.frame_on("#preview > *", max_h=380, max_zoom=1.8)
+        t.frame_on("#preview_card > *", max_h=380, max_zoom=1.8)
         t.hold(2.0)
         t.home()
 
@@ -41,14 +41,14 @@ def main():
         # count's reason, in its details: before 2, now 3.
         t.click_node("count")
         t.preview_cut("before: 2 now: 3")
-        t.frame_on("#preview > *", max_h=420, max_zoom=1.8)
+        t.frame_on("#preview_note > *", max_h=420, max_zoom=1.8)
         t.hold(2.2)
         t.home()
 
         # Downstream: table is outdated because count's outputs moved.
         t.click_node("table")
         t.preview_cut("Input files updated by another job")
-        t.frame_on("#preview > *", max_h=420, max_zoom=1.8)
+        t.frame_on("#preview_note > *", max_h=420, max_zoom=1.8)
         t.hold(2.2)
         t.home()
         t.hold(1.2)

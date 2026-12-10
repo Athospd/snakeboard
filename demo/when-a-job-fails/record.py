@@ -53,7 +53,7 @@ def main():
             t.home()
             t.click_node("forecast", double=True)
         t.preview_cut("RuleException")
-        t.frame_on("#preview > *", max_h=430, max_zoom=1.8)
+        t.frame_on("#preview_note > *", max_h=430, max_zoom=1.8)
         t.hold(1.8)
         t.home()
 
@@ -61,7 +61,7 @@ def main():
         # the board captured while the job ran (details mode has none).
         t.click_node("forecast", double=True)
         t.preview_cut("Console")
-        t.frame_on("#preview > *", max_h=430, max_zoom=1.8)
+        t.frame_on("#preview_note > *", max_h=430, max_zoom=1.8)
         t.hold(1.6)
 
         # The captured console: tag its <pre>, scroll to it, frame it.

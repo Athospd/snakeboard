@@ -34,7 +34,7 @@ def main():
         # Why, in its details: params changed, before 2 now 3.
         t.click_node("count")
         t.preview_cut("before: 2 now: 3")
-        t.frame_on("#preview > *", max_h=420, max_zoom=1.8)
+        t.frame_on("#preview_note > *", max_h=420, max_zoom=1.8)
         t.hold(2.2)
         t.home()
 
@@ -52,7 +52,7 @@ def main():
         # Back up to date; slow/table/summary stay outdated until run.
         t.click_node("count")
         t.preview_cut("count — uptodate")
-        t.frame_on("#preview > *", max_h=380, max_zoom=1.8)
+        t.frame_on("#preview_card > *", max_h=380, max_zoom=1.8)
         t.hold(1.8)
         t.home()
         t.hold(1.4)

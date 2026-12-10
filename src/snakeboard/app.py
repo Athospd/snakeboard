@@ -70,6 +70,22 @@ CHROME_CSS = """
 }
 .tb-address .btn { white-space: nowrap; }
 .tb-board-pane .card-body { padding: 0; }
+.tb-branch-picker .form-group { margin-bottom: 0; }
+.tb-branch-picker .control-label, .tb-branch-picker .form-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+.tb-branch-picker .form-control { width: 4rem; padding: 0.25rem 0.4rem; }
+.tb-preview-card .card-header { padding-right: 2.75rem; }
+.tb-preview-spinner {
+  display: none; position: absolute; right: 0.75rem; bottom: 0.75rem;
+  width: 1.75rem; height: 1.75rem; z-index: 5;
+  border: 3px solid var(--bs-border-color);
+  border-top-color: var(--bs-primary); border-radius: 50%;
+  animation: sb-spin 0.8s linear infinite;
+}
+#preview_card.recalculating .tb-preview-spinner { display: block; }
+@keyframes sb-spin { to { transform: rotate(360deg); } }
 """
 
 try:  # the `preview` extra: interactive data frames (issue #5)
@@ -296,23 +312,71 @@ class Runner:
             pass  # unlocking is best-effort; Snakemake says so itself
 
 
-def _metadata_lines(output_row):
-    """What Snakemake recorded for this output, as pane elements."""
-    md = output_row.get("metadata")
-    if not md:
-        return []
-    lines = []
-    if md.get("starttime") is not None and md.get("endtime") is not None:
-        lines.append(ui.p(f"built in {md['endtime'] - md['starttime']:.1f} s"))
-    if md.get("params"):
-        lines.append(ui.p("params: " + json.dumps(md["params"], default=str)))
-    if md.get("input"):
-        lines.append(ui.p("inputs: " + ", ".join(str(i) for i in md["input"])))
-    if md.get("shellcmd"):
-        lines += [ui.h6("Shell command"), ui.pre(str(md["shellcmd"])[:1000])]
-    elif md.get("code"):
-        lines += [ui.h6("Code"), ui.pre(str(md["code"]).strip()[:1000])]
-    return lines
+def _format_size(n):
+    n = float(n)
+    for unit in ("B", "kB", "MB", "GB"):
+        if n < 1000 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1000.0
+
+
+def _md_seconds(md):
+    """Recorded duration in seconds (metadata times are epoch floats,
+    datetimes in some Snakemake versions)."""
+    a, b = md.get("starttime"), md.get("endtime")
+    if a is None or b is None:
+        return None
+    try:
+        d = b - a
+        return d.total_seconds() if hasattr(d, "total_seconds") else float(d)
+    except TypeError:
+        return None
+
+
+def _built_label(md):
+    """'built 2026-12-10 12:56' from recorded metadata, or None."""
+    end = md.get("endtime")
+    if end is None:
+        return None
+    try:
+        when = end if hasattr(end, "strftime") else datetime.fromtimestamp(
+            float(end))
+    except (TypeError, ValueError, OSError, OverflowError):
+        return None
+    return "built " + when.strftime("%Y-%m-%d %H:%M")
+
+
+ALL_BRANCHES_CAP = 1_000_000  # bytes: combined preview above this is gated
+
+
+def _all_too_large(rule, workflow_dir):
+    """True when previewing every branch's outputs at once would build
+    more than ALL_BRANCHES_CAP bytes of previews (upstream's gate)."""
+    total = 0
+    for o in rule.outputs:
+        try:
+            total += (workflow_dir / o["output_file"]).stat().st_size
+        except OSError:
+            pass
+        if total > ALL_BRANCHES_CAP:
+            return True
+    return False
+
+
+def _job_outputs(rule, branch, workflow_dir):
+    """(outputs, jobs, effective_branch, too_large) for a value preview:
+    branch None = all jobs' outputs (unless too large, then job 1),
+    else that job's outputs (matched by filename)."""
+    jobs = (rule.jobs_info or {}).get("list") or []
+    if len(jobs) <= 1:
+        return list(rule.outputs), jobs, None, False
+    too_large = branch is None and _all_too_large(rule, workflow_dir)
+    effective = 1 if too_large else branch
+    if effective is None:
+        return list(rule.outputs), jobs, None, False
+    wanted = set((jobs[effective - 1] or {}).get("outputs") or [])
+    outs = [o for o in rule.outputs if o["output_file"] in wanted]
+    return outs or list(rule.outputs), jobs, effective, too_large
 
 
 def _rows_table_parts(data):
@@ -595,7 +659,14 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                     ui.card_body(
                         ui.layout_sidebar(
                             ui.sidebar(
-                                ui.output_ui("preview"),
+                                # #preview wraps the two outputs (note
+                                # above the card, then the card/facts):
+                                # searches frame content by the wrapper,
+                                # each output recomputes on its own (#23)
+                                ui.div(
+                                    ui.output_ui("preview_note"),
+                                    ui.output_ui("preview_card"),
+                                    id="preview"),
                                 position="right", width=400,
                                 title="Details / value / problem"),
                             widget(configuration(
@@ -642,6 +713,10 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
         # ("job", (pattern, position)) from a branch click
         pane = reactive.value(("details", None))
         unfolded = reactive.value(None)
+        # value-pane branch pick (#23): None = all branches, else the
+        # 1-based job position; tab_mem = the last picked preview tab
+        branch_sel = reactive.value(None)
+        tab_mem = reactive.value(None)
 
         # the theme this session resolved to (same precedence as the
         # UI callable), and the widget's colour mode from Shiny's
@@ -694,6 +769,72 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
         def _double_clicked():
             if _widget_input("flow_double_clicked_node"):
                 pane.set(("value", _widget_input("flow_double_clicked_node")))
+
+        _pane_target_seen = {"target": None}
+
+        @reactive.effect
+        def _branch_reset():
+            # a new pane target starts from all branches (its own picker)
+            _mode, target = pane()
+            if target != _pane_target_seen["target"]:
+                _pane_target_seen["target"] = target
+                if branch_sel() is not None:
+                    branch_sel.set(None)
+
+        def _cycle_branch(delta):
+            mode, target = pane()
+            if mode != "value" or not target:
+                return
+            with reactive.isolate():
+                rule = state()["rules"].get(target)
+            if rule is None:
+                return
+            jobs = (rule.jobs_info or {}).get("list") or []
+            if len(jobs) <= 1:
+                return
+            positions = (list(range(1, len(jobs) + 1))
+                         if _all_too_large(rule, workflow_dir)
+                         else [None] + list(range(1, len(jobs) + 1)))
+            cur = branch_sel()
+            if cur not in positions:
+                cur = positions[0]
+            branch_sel.set(positions[(positions.index(cur) + delta)
+                                     % len(positions)])
+
+        @reactive.effect
+        @reactive.event(lambda: _widget_input("preview_branch_prev"))
+        def _branch_prev():
+            if _widget_input("preview_branch_prev"):
+                _cycle_branch(-1)
+
+        @reactive.effect
+        @reactive.event(lambda: _widget_input("preview_branch_next"))
+        def _branch_next():
+            if _widget_input("preview_branch_next"):
+                _cycle_branch(1)
+
+        @reactive.effect
+        @reactive.event(lambda: _widget_input("preview_branch_num"))
+        def _branch_num():
+            v = _widget_input("preview_branch_num")
+            if v in (None, ""):
+                return
+            try:
+                v = int(float(v))
+            except (TypeError, ValueError):
+                return
+            with reactive.isolate():
+                cur = branch_sel()
+            want = None if v <= 0 else v
+            if want != cur:
+                branch_sel.set(want)
+
+        @reactive.effect
+        @reactive.event(lambda: _widget_input("preview_tabs"))
+        def _tab_picked():
+            v = _widget_input("preview_tabs")
+            if v:
+                tab_mem.set(v)
 
         @reactive.poll(lambda: (events_path.stat().st_mtime if events_path.exists() else 0,
                                 runner.busy), 0.5)
@@ -1002,56 +1143,132 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
             parts.append(ui.pre(text))
             return ui.div(*parts)
 
-        def rule_details(name, rule):
-            """The focused rule's summary: status, reason, inputs,
-            outputs, params, wildcards, log, and how to rerun just it."""
-            status, description = board_events.idle_statuses(
-                state(), errors()).get(name, ("outdated", ""))
-            parts = [ui.h6(f"{name} — {status}")]
-            if description:
-                parts.append(ui.p(description))
-            if name in errors():
-                parts += [ui.h6("Error", style="color:#C93312"),
-                          ui.pre(errors()[name].get("detail", "")[:1000])]
-            if rule.details:
-                parts += [ui.h6("Why outdated"),
-                          ui.tags.ul(*[ui.tags.li(d) for d in rule.details])]
+        def _rule_fact_values(rule):
+            """(inputs, outputs, params, wildcards, logs) for a rule,
+            from jobs_info with recorded metadata as fallback."""
             info = rule.jobs_info or {}
             inputs = info.get("inputs") or sorted({
                 i for o in rule.outputs
                 for i in (o.get("metadata") or {}).get("input", [])})
-            if inputs:
-                parts.append(ui.p("inputs: " + ", ".join(inputs)))
-            outputs = info.get("outputs") or [o["output_file"] for o in rule.outputs]
-            if outputs:
-                parts.append(ui.p("outputs: " + ", ".join(outputs)))
+            outputs = info.get("outputs") or [o["output_file"]
+                                              for o in rule.outputs]
             params = info.get("params")
             if params is None:
                 for o in rule.outputs:
                     if (o.get("metadata") or {}).get("params"):
                         params = o["metadata"]["params"]
                         break
-            if params is not None:
-                parts.append(ui.p("params: " + json.dumps(params, default=str)))
             wildcards = info.get("wildcards") or []
-            if wildcards:
-                shown = ["{" + ", ".join(f"{k}={v}" for k, v in sorted(wc.items())) + "}"
-                         for wc in wildcards[:10]]
-                text = "wildcards: " + "; ".join(shown)
-                if len(wildcards) > 10:
-                    text += f" (+{len(wildcards) - 10} more)"
-                parts.append(ui.p(text))
             logs = info.get("log") or sorted({
                 *{o["log-file(s)"] for o in rule.outputs
                   if o.get("log-file(s)") not in (None, "-", "")},
                 *{l for o in rule.outputs
                   for l in (o.get("metadata") or {}).get("log", [])}})
+            return inputs, outputs, params, wildcards, logs
+
+        def _wildcards_text(wildcards):
+            shown = ["{" + ", ".join(f"{k}={v}" for k, v in sorted(wc.items()))
+                     + "}" for wc in wildcards[:10]]
+            text = "wildcards: " + "; ".join(shown)
+            if len(wildcards) > 10:
+                text += f" (+{len(wildcards) - 10} more)"
+            return text
+
+        def _rule_facts(name, rule):
+            """The details-mode facts below the note: heading, inputs,
+            outputs, params, wildcards, log, and how to rerun it."""
+            status, _desc = board_events.idle_statuses(
+                state(), errors()).get(name, ("outdated", ""))
+            parts = [ui.h6(f"{name} — {status}")]
+            inputs, outputs, params, wildcards, logs = _rule_fact_values(rule)
+            if inputs:
+                parts.append(ui.p("inputs: " + ", ".join(inputs)))
+            if outputs:
+                parts.append(ui.p("outputs: " + ", ".join(outputs)))
+            if params is not None:
+                parts.append(ui.p("params: " + json.dumps(params, default=str)))
+            if wildcards:
+                parts.append(ui.p(_wildcards_text(wildcards)))
             if logs:
                 parts.append(ui.p("log: " + ", ".join(logs)))
             if rule.pending:
                 parts += [ui.h6("Rerun just this rule"),
                           ui.pre(graph.rerun_command(name, cores=runner.cores))]
             return parts
+
+        def _why_parts(rule):
+            if not rule.details:
+                return []
+            return [ui.h6("Why outdated"),
+                    ui.tags.ul(*[ui.tags.li(d) for d in rule.details])]
+
+        def _problem_parts(name, rule):
+            """An errored rule's problem stack (the note above the card
+            in value mode): exception, log, rerun, captured console."""
+            e = errors()[name]
+            log = _read_lines(e["job"].get("log", []), workflow_dir)
+            parts = [ui.h6("Error", style="color:#C93312"),
+                     ui.pre(e.get("detail", e["job"].get("msg", ""))),
+                     ui.h6("Log"), ui.pre(log or "(no log)")]
+            parts += [ui.h6("Rerun just this job"),
+                      ui.pre(graph.rerun_command(name, cores=runner.cores))]
+            shellcmd = (rule.jobs_info or {}).get("shellcmd") or next(
+                (o["metadata"]["shellcmd"] for o in rule.outputs
+                 if (o.get("metadata") or {}).get("shellcmd")), None)
+            if shellcmd:
+                parts += [ui.h6("Shell command"),
+                          ui.pre(str(shellcmd)[:1000])]
+            tail = board_events.console_tail(runner.console_path)
+            if tail:
+                parts += [ui.h6("Console"), ui.pre(tail)]
+            return parts
+
+        def _command_parts(name, rule, outs):
+            """The Command tab: recorded shell command or code, plus
+            the rerun command."""
+            info = rule.jobs_info or {}
+            shellcmd = info.get("shellcmd") or next(
+                ((o.get("metadata") or {}).get("shellcmd") for o in outs
+                 if (o.get("metadata") or {}).get("shellcmd")), None)
+            code = None if shellcmd else next(
+                ((o.get("metadata") or {}).get("code") for o in outs
+                 if (o.get("metadata") or {}).get("code")), None)
+            parts = []
+            if shellcmd:
+                parts += [ui.h6("Shell command"),
+                          ui.pre(str(shellcmd)[:1000])]
+            elif code:
+                parts += [ui.h6("Code"), ui.pre(str(code).strip()[:1000])]
+            else:
+                parts.append(ui.p(
+                    "No shell command or code was recorded for this "
+                    "rule (it has not run yet)."))
+            parts += [ui.h6("Rerun just this rule"),
+                      ui.pre(graph.rerun_command(name, cores=runner.cores))]
+            return parts
+
+        def _settings_parts(rule, outs):
+            """The Settings tab: structured facts only (no hints
+            engine — the non-goal in #23)."""
+            inputs, outputs, params, wildcards, logs = _rule_fact_values(rule)
+            parts = []
+            for o in outs:
+                md = o.get("metadata") or {}
+                secs = _md_seconds(md)
+                if secs is not None:
+                    parts.append(ui.p(f"built in {secs:.1f} s"))
+                    break
+            if params is not None:
+                parts.append(ui.p("params: " + json.dumps(params, default=str)))
+            if wildcards:
+                parts.append(ui.p(_wildcards_text(wildcards)))
+            if inputs:
+                parts.append(ui.p("inputs: " + ", ".join(inputs)))
+            if outputs:
+                parts.append(ui.p("outputs: " + ", ".join(outputs)))
+            if logs:
+                parts.append(ui.p("log: " + ", ".join(logs)))
+            return parts or [ui.p("Nothing recorded yet (not built).")]
 
         @render.ui
         def runs_list():
@@ -1100,57 +1317,238 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                       ui.pre(graph.rerun_command(pattern, cores=runner.cores))]
             return parts
 
-        @render.ui
-        def preview():
-            mode, target = pane()
+        def _value_card(name, rule, branch):
+            """The value card (#23): header (name, facts row, branch
+            picker, copy chip) over a tabbed body — one tab per output,
+            then Command and Settings. All tabs render from this one
+            build; switching tabs (and the tab memory) is client-side
+            plus the memory effect, so no file is re-read per click."""
+            outs, jobs, effective, too_large = _job_outputs(
+                rule, branch, workflow_dir)
+            panels, widget_used = [], False
+            for i, o in enumerate(outs):
+                path = workflow_dir / o["output_file"]
+                sub = [ui.h6(f"{o['output_file']} ({o['status']})")]
+                if not path.exists():
+                    sub.append(ui.p("not built"))
+                else:
+                    value_parts, used = _value_parts(
+                        path, use_widget=(HAVE_ITABLES and not widget_used))
+                    widget_used = widget_used or used
+                    sub += value_parts
+                panels.append(ui.nav_panel(
+                    o["output_file"], ui.div(*sub), value=f"sb_out_{i}"))
+            panels.append(ui.nav_panel(
+                "Command", ui.div(*_command_parts(name, rule, outs)),
+                value="sb_cmd"))
+            panels.append(ui.nav_panel(
+                "Settings", ui.div(*_settings_parts(rule, outs)),
+                value="sb_set"))
+            tab_ids = [f"sb_out_{i}" for i in range(len(outs))] + ["sb_cmd",
+                                                                   "sb_set"]
+            with reactive.isolate():
+                remembered = tab_mem()
+            selected = remembered if remembered in tab_ids else tab_ids[0]
+
+            kinds, total_size, built = set(), 0, None
+            for o in outs:
+                p = workflow_dir / o["output_file"]
+                if p.exists():
+                    kinds.add(previews.classify(p))
+                    try:
+                        total_size += p.stat().st_size
+                    except OSError:
+                        pass
+                if built is None:
+                    built = _built_label(o.get("metadata") or {})
+            facts = " · ".join(
+                bit for bit in [", ".join(sorted(kinds)),
+                                f"{_format_size(total_size)} total"
+                                if outs else "",
+                                built or ""] if bit)
+
+            branch_label = ""
+            picker = ui.span()
+            if len(jobs) > 1:
+                if effective is None:
+                    branch_label = "All branches"
+                else:
+                    wc = (jobs[effective - 1] or {}).get("wildcards") or {}
+                    label = "; ".join(f"{k}={v}" for k, v in wc.items()) \
+                        or f"job {effective}"
+                    branch_label = f"{label} ({effective}/{len(jobs)})"
+                    if too_large:
+                        all_size = sum(
+                            (workflow_dir / o["output_file"]).stat().st_size
+                            for o in rule.outputs
+                            if (workflow_dir / o["output_file"]).exists())
+                        branch_label += (
+                            f" — all branches too large "
+                            f"({_format_size(all_size)})")
+                picker = ui.span(
+                    ui.input_action_button(
+                        "preview_branch_prev", None,
+                        icon=icon_svg("chevron-left"),
+                        title="Previous branch",
+                        class_="btn-sm btn-outline-secondary"),
+                    ui.input_numeric(
+                        "preview_branch_num", "",
+                        value=effective or 0, min=0, max=len(jobs),
+                        width="4rem"),
+                    ui.input_action_button(
+                        "preview_branch_next", None,
+                        icon=icon_svg("chevron-right"),
+                        title="Next branch",
+                        class_="btn-sm btn-outline-secondary"),
+                    class_="d-inline-flex align-items-center gap-1 "
+                           "tb-branch-picker")
+            rerun = graph.rerun_command(name, cores=runner.cores)
+            copy_chip = ui.tags.button(
+                icon_svg("copy"), class_="btn btn-sm btn-outline-secondary "
+                "tb-copy-chip", title="Copy the rerun command",
+                **{"aria-label": "Copy the rerun command",
+                   "onclick": "navigator.clipboard && "
+                              "navigator.clipboard.writeText("
+                              + json.dumps(rerun)
+                              + ").catch(function() {})"})
+            header = ui.card_header(ui.div(
+                ui.div(
+                    ui.tags.code(name),
+                    (ui.span(" " + branch_label) if branch_label
+                     else ui.span()),
+                    ui.div(facts, class_="small text-body-secondary")),
+                ui.div(picker, copy_chip,
+                       class_="d-flex align-items-center gap-2"),
+                class_="d-flex justify-content-between "
+                       "align-items-start gap-2"))
+            return ui.card(
+                header,
+                ui.navset_underline(*panels, id="preview_tabs",
+                                    selected=selected),
+                ui.div(class_="tb-preview-spinner",
+                       **{"aria-hidden": "true"}),
+                full_screen=True, class_="tb-preview-card")
+
+        def _build_pane(mode, target, branch):
+            """The expensive pane content (details facts or the value
+            card), built by _refresh_value_build only when its key
+            moves — a reasons-only poller redraw never rebuilds it."""
             if not target:
-                return ui.p("Click a rule for its details; double-click for its value.")
+                return ui.p("Click a rule for its details; "
+                            "double-click for its value.")
+            rule = state()["rules"].get(target)
+            if rule is None:
+                return ui.p(f"Unknown rule {target}")
+            if mode == "details":
+                return ui.div(*_rule_facts(target, rule))
+            return _value_card(target, rule, branch)
+
+        def _preview_key(mode, target, branch, st, errs):
+            """What the built pane (details facts / value card) depends
+            on: pane + branch + the focused outputs' files and recorded
+            metadata. Reasons and statuses are deliberately absent —
+            they live in preview_note and must not rebuild the value."""
+            if mode == "job" or not target:
+                return (mode, str(target), branch)
+            rule = st["rules"].get(target)
+            if rule is None:
+                return (mode, target, branch, "missing")
+            if mode == "details":
+                status, desc = board_events.idle_statuses(
+                    st, errs).get(target, ("outdated", ""))
+                info = rule.jobs_info or {}
+                return ("details", target, status, desc,
+                        str(errs.get(target, {}).get("detail", ""))[:200],
+                        str(info.get("params")), str(info.get("inputs")),
+                        str(info.get("outputs")),
+                        str(info.get("wildcards")), str(info.get("log")),
+                        bool(rule.pending),
+                        tuple((o["output_file"],
+                               tuple((k, str(v)) for k, v in sorted(
+                                   (o.get("metadata") or {}).items())))
+                              for o in rule.outputs))
+            outs, _jobs, effective, too_large = _job_outputs(
+                rule, branch, workflow_dir)
+            sig = []
+            for o in outs:
+                p = workflow_dir / o["output_file"]
+                try:
+                    stt = p.stat()
+                    sig.append((o["output_file"], stt.st_mtime_ns,
+                                stt.st_size))
+                except OSError:
+                    sig.append((o["output_file"], None, None))
+                md = o.get("metadata") or {}
+                sig.append(tuple(str(md.get(k)) for k in
+                                 ("starttime", "endtime", "params",
+                                  "shellcmd", "code", "input")))
+            return ("value", target, effective, target in errs, too_large,
+                    tuple(sig))
+
+        value_build = reactive.value(None)
+        _vb_key = {"key": None}
+
+        @reactive.effect
+        def _refresh_value_build():
+            # Re-check the key whenever the pane, the branch pick, the
+            # board state or the workflow files move (a run finishing
+            # updates state without another board_key move — subscribing
+            # to state is what catches that; the key guard below is what
+            # keeps a reasons-only redraw from rebuilding the value)
+            mode, target = pane()
+            branch = branch_sel()
+            board_key()
+            st, errs = state(), errors()
+            key = _preview_key(mode, target, branch, st, errs)
+            if key == _vb_key["key"]:
+                return
+            _vb_key["key"] = key
+            with reactive.isolate():
+                value_build.set(_build_pane(mode, target, branch))
+
+        @render.ui
+        def preview_note():
+            """Why-outdated and the problem, above the card — its own
+            output, so a poller redraw that only changes reasons
+            re-renders this text and leaves the value untouched."""
+            mode, target = pane()
+            if mode == "job" or not target:
+                return ui.span()
+            st = state()
+            rule = st["rules"].get(target)
+            if rule is None:
+                return ui.span()
+            if mode == "details":
+                parts = []
+                _status, desc = board_events.idle_statuses(
+                    st, errors()).get(target, ("outdated", ""))
+                if desc:
+                    parts.append(ui.p(desc))
+                if target in errors():
+                    parts += [ui.h6("Error", style="color:#C93312"),
+                              ui.pre(errors()[target].get(
+                                  "detail", "")[:1000])]
+                parts += _why_parts(rule)
+                return ui.div(*parts) if parts else ui.span()
+            if target in errors():
+                return ui.div(*_problem_parts(target, rule))
+            why = _why_parts(rule)
+            return ui.div(*why) if why else ui.span()
+
+        @render.ui
+        def preview_card():
+            mode, target = pane()
             if mode == "job":
                 pattern, position = target
                 rule = state()["rules"].get(pattern)
                 if rule is None:
                     return ui.p(f"Unknown rule {pattern}")
                 return ui.div(*job_details(pattern, position, rule))
-            name = target
-            rule = state()["rules"].get(name)
-            if rule is None:
-                return ui.p(f"Unknown rule {name}")
-            if mode == "details":
-                return ui.div(*rule_details(name, rule))
-            if name in errors():
-                e = errors()[name]
-                log = _read_lines(e["job"].get("log", []), workflow_dir)
-                parts = [ui.h6("Error", style="color:#C93312"),
-                         ui.pre(e.get("detail", e["job"].get("msg", ""))),
-                         ui.h6("Log"), ui.pre(log or "(no log)")]
-                parts += [ui.h6("Rerun just this job"),
-                          ui.pre(graph.rerun_command(name, cores=runner.cores))]
-                shellcmd = (rule.jobs_info or {}).get("shellcmd") or next(
-                    (o["metadata"]["shellcmd"] for o in rule.outputs
-                     if (o.get("metadata") or {}).get("shellcmd")), None)
-                if shellcmd:
-                    parts += [ui.h6("Shell command"), ui.pre(str(shellcmd)[:1000])]
-                tail = board_events.console_tail(runner.console_path)
-                if tail:
-                    parts += [ui.h6("Console"), ui.pre(tail)]
-                return ui.div(*parts)
-            parts = []
-            if rule.details:
-                parts += [ui.h6("Why outdated"),
-                          ui.tags.ul(*[ui.tags.li(d) for d in rule.details])]
-            widget_used = False
-            for o in rule.outputs:
-                path = workflow_dir / o["output_file"]
-                parts.append(ui.h6(f"{o['output_file']}  ({o['status']})"))
-                parts += _metadata_lines(o)
-                if not path.exists():
-                    parts.append(ui.p("not built"))
-                else:
-                    value_parts, used = _value_parts(
-                        path, use_widget=(HAVE_ITABLES and not widget_used))
-                    widget_used = widget_used or used
-                    parts += value_parts
-            return ui.div(*parts)
+            built = value_build()
+            if built is None:
+                return ui.p("Click a rule for its details; "
+                            "double-click for its value.")
+            return built
 
         # ---- Timeline + replay (issue #9) -----------------------------------
         def _timeline_key():
