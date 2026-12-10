@@ -125,6 +125,17 @@ Recorded takes of the board on these workflows live in
 [`demo/`](demo/README.md) (GIFs on the `media` branch), including the
 [walkthrough video](https://github.com/Athospd/snakeboard/blob/media/demo/walkthrough.mp4).
 
+## From scripts to a pipeline: snakemakefy
+
+[`skills/snakemakefy/`](skills/snakemakefy/README.md) is a Claude Code
+skill — the analogue of `{targets}`' `targetfy` — that turns an existing
+`.py`/notebook script sequence into an equivalent Snakemake pipeline
+(`Snakefile` + `scripts/`), leaving the originals untouched. Equivalence
+is checked, not asserted: it runs the scripts and the generated pipeline
+in throwaway copies, compares their files, and perturbs each input to
+verify the pipeline tracks it. Then it opens the pipeline here, on the
+board.
+
 ## Large workflows
 
 Refreshing is in-process: rule graph and summary together cost ~0.1 s

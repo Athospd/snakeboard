@@ -1,0 +1,21 @@
+rule all:
+    input:
+        "final.txt",
+
+
+rule step:
+    input:
+        "other.csv",
+    output:
+        "out.txt",
+    script:
+        "scripts/01_step.py"
+
+
+rule final:
+    input:
+        "out.txt",
+    output:
+        "final.txt",
+    script:
+        "scripts/02_final.py"

@@ -1,0 +1,9 @@
+# run outputs of the fixture pipelines (the checker works in copies,
+# but a manual snakemake run in a fixture dir should not dirty the tree)
+clean.csv
+total.txt
+out.txt
+final.txt
+.snakemake/
+.snakeboard/
+__pycache__/

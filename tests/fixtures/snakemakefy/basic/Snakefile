@@ -1,0 +1,21 @@
+rule all:
+    input:
+        "total.txt",
+
+
+rule clean:
+    input:
+        "data.csv",
+    output:
+        "clean.csv",
+    script:
+        "scripts/01_clean.py"
+
+
+rule model:
+    input:
+        "clean.csv",
+    output:
+        "total.txt",
+    script:
+        "scripts/02_sum.py"
