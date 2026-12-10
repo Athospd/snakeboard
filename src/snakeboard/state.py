@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import graph, recorder
+from . import timeline as board_timeline
 
 BOARD_FILE = "board.json"
 
@@ -100,6 +101,8 @@ def board_state(workflow_dir, probe=True):
     state = {"workflow": str(workflow_dir.resolve()),
              "board": read_board(workflow_dir) if probe else None,
              "rules": [], "problems": [], "last_run": None,
+             "timeline": {"bars": [], "wall_seconds": 0.0,
+                          "outside_seconds": 0.0, "lanes": 0},
              "console_tail": None, "errors": []}
     if state["board"] is not None and not probe:
         state["board"] = {**state["board"], "alive": None}
@@ -143,6 +146,26 @@ def board_state(workflow_dir, probe=True):
                            if log and log != "-"}) if rule.outputs else [],
         })
 
+    try:
+        fetched_rules = fetched["rules"]
+        output_rule = {o["output_file"]: name
+                       for name, rule in fetched_rules.items()
+                       for o in rule.outputs}
+        tl = board_timeline.build_timeline(
+            workflow_dir,
+            workflow_dir / ".snakeboard" / "events.jsonl",
+            output_rule=output_rule)
+        if tl["bars"]:
+            state["timeline"] = {
+                "bars": tl["bars"][:2000],
+                "wall_seconds": tl["wall_end"] - tl["wall_start"],
+                "outside_seconds": tl["outside"],
+                "lanes": tl["lanes"],
+                "truncated": len(tl["bars"]) > 2000,
+            }
+    except Exception:
+        pass  # timeline is best-effort; rules/problems above stand
+
     for name in sorted(errors):
         info = errors[name]
         state["problems"].append({
@@ -176,6 +199,13 @@ def format_state(state, rule=None):
     last = state.get("last_run")
     if last:
         lines.append(f"last run: {recorder.format_record_line(last)}")
+    tl = state.get("timeline") or {}
+    if tl.get("bars"):
+        lines.append(
+            f"timeline: {len(tl['bars'])} jobs · "
+            f"{board_timeline.format_seconds(tl.get('wall_seconds', 0))} wall · "
+            f"{board_timeline.format_seconds(tl.get('outside_seconds', 0))} outside · "
+            f"{tl.get('lanes', 0)} lanes")
     for r in state["rules"]:
         if rule and r["name"] != rule:
             continue

@@ -26,6 +26,7 @@ from . import graph
 from . import previews
 from . import recorder
 from . import themes as board_themes
+from . import timeline as board_timeline
 
 try:  # the `preview` extra: interactive data frames (issue #5)
     import itables
@@ -505,6 +506,11 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                 ui.card(ui.card_header("Details / value / problem"), ui.output_ui("preview")),
                 col_widths=(8, 4),
             ),
+            ui.card(
+                ui.card_header("Timeline — last run"),
+                ui.output_ui("timeline"),
+                ui.output_text("replay_clock"),
+            ),
             title="snakeboard",
             theme=board_themes.shiny_theme(effective),
         )
@@ -895,6 +901,205 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                     widget_used = widget_used or used
                     parts += value_parts
             return ui.div(*parts)
+
+        # ---- Timeline + replay (issue #9) -----------------------------------
+        def _timeline_key():
+            sig = []
+            for p in (events_path, workflow_dir / ".snakemake" / "metadata"):
+                try:
+                    if p.is_file():
+                        sig.append(p.stat().st_mtime_ns)
+                    elif p.is_dir():
+                        sig.append((p.stat().st_mtime_ns, len(list(p.iterdir()))))
+                    else:
+                        sig.append(0)
+                except OSError:
+                    sig.append(0)
+            return tuple(sig)
+
+        @reactive.poll(lambda: _timeline_key(), 2.0)
+        def timeline_data():
+            return board_timeline.build_timeline(workflow_dir, events_path)
+
+        replay_at = reactive.value(None)   # epoch seconds, or None = live
+        replay_playing = reactive.value(False)
+        # slider value holder (non-reactive); None until the slider's
+        # first (mount) event, which must not start a replay by itself
+        _replay_offset = {"seconds": None}
+
+        async def _apply_replay(when):
+            tl = timeline_data()
+            replayed = board_timeline.statuses_at(tl, when)
+            merged = dict(board_events.idle_statuses(state(), errors()))
+            for rule, status in replayed.items():
+                if rule in merged:
+                    merged[rule] = (status, merged[rule][1])
+            await send_statuses(merged)
+
+        @reactive.effect
+        @reactive.event(lambda: input.replay_pos()
+                        if "replay_pos" in input else None)
+        async def _scrubbed():
+            tl = timeline_data()
+            if not tl["bars"]:
+                return
+            pos = float(input.replay_pos() or 0)
+            if _replay_offset["seconds"] is None:
+                _replay_offset["seconds"] = pos  # mount event: not a scrub
+                return
+            wall = tl["wall_end"] - tl["wall_start"]
+            # the slider's max is int(wall) (step 1s), so "at the end"
+            # means within the last step, not pos >= wall exactly
+            if pos >= wall - 1.0:
+                replay_at.set(None)
+                replay_playing.set(False)
+                ui.update_slider("replay_pos", value=int(wall) if wall >= 1 else 1)
+                await redraw()
+            else:
+                when = tl["wall_start"] + pos
+                replay_at.set(when)
+                await _apply_replay(when)
+
+        @reactive.effect
+        @reactive.event(lambda: input.replay_play()
+                        if "replay_play" in input else None)
+        def _play_toggled():
+            tl = timeline_data()
+            if not tl["bars"]:
+                return
+            if replay_playing():
+                replay_playing.set(False)
+                return
+            wall = tl["wall_end"] - tl["wall_start"]
+            if (_replay_offset["seconds"] or 0) >= wall - 1.0:
+                _replay_offset["seconds"] = 0.0
+                ui.update_slider("replay_pos", value=0)
+            replay_playing.set(True)
+
+        @reactive.effect
+        def _advance_replay():
+            if not replay_playing():
+                return
+            reactive.invalidate_later(0.1)
+            tl = timeline_data()
+            if not tl["bars"]:
+                replay_playing.set(False)
+                return
+            wall = tl["wall_end"] - tl["wall_start"]
+            pos = (_replay_offset["seconds"] or 0.0) + wall / 600.0
+            if pos >= wall:
+                _replay_offset["seconds"] = wall
+                replay_playing.set(False)
+                replay_at.set(None)
+                ui.update_slider("replay_pos", value=wall)
+                return
+            _replay_offset["seconds"] = pos
+            when = tl["wall_start"] + pos
+            replay_at.set(when)
+            ui.update_slider("replay_pos", value=pos)
+
+        @reactive.effect
+        @reactive.event(lambda: replay_at())
+        async def _replay_apply():
+            when = replay_at()
+            if when is not None and not replay_playing():
+                await _apply_replay(when)
+
+        @reactive.effect
+        @reactive.event(lambda: input.replay_exit()
+                        if "replay_exit" in input else None)
+        async def _exit_replay():
+            replay_at.set(None)
+            replay_playing.set(False)
+            _replay_offset["seconds"] = 0.0
+            await redraw()
+
+        @reactive.effect
+        @reactive.event(lambda: input.timeline_bar()
+                        if "timeline_bar" in input else None)
+        def _bar_clicked():
+            spec = input.timeline_bar() or ""
+            rule, _, offset = spec.partition("|")
+            if not rule:
+                return
+            pane.set(("details", rule))
+            try:
+                pos = float(offset)
+            except ValueError:
+                return
+            _replay_offset["seconds"] = pos
+            replay_at.set(timeline_data()["wall_start"] + pos)
+            if "replay_pos" in input:
+                ui.update_slider("replay_pos", value=pos)
+
+        @render.text
+        def replay_clock():
+            when = replay_at()
+            if when is None:
+                return ""
+            tl = timeline_data()
+            into = board_timeline.format_seconds(when - tl["wall_start"]) \
+                if tl["bars"] else ""
+            stamp = datetime.fromtimestamp(when).strftime("%H:%M:%S")
+            return f"replay · {stamp} · {into} in"
+
+        @render.ui
+        def timeline():
+            tl = timeline_data()
+            bars = tl["bars"]
+            if not bars:
+                return ui.p("No completed run to show yet — run the "
+                            "pipeline and its jobs appear here as bars.")
+            wall = max(tl["wall_end"] - tl["wall_start"], 1e-6)
+            shown = bars[:400]
+            lanes = {}
+            for bar in shown:
+                lanes.setdefault(bar["lane"], []).append(bar)
+            style = ui.tags.style(
+                ".tb-timeline-lane{display:flex;align-items:center;gap:6px;margin:1px 0;}"
+                ".tb-timeline-name{width:64px;font-size:11px;color:var(--bs-secondary-color);}"
+                ".tb-timeline-track{position:relative;flex:1;height:16px;"
+                "background:var(--bs-tertiary-bg);border-radius:3px;}"
+                ".tb-timeline-bar{position:absolute;top:1px;height:14px;border-radius:3px;"
+                "border:1px solid var(--bs-border-color);padding:0;overflow:hidden;"
+                "font-size:10px;line-height:14px;text-align:left;}"
+                ".tb-timeline-done{background:var(--tb-status-uptodate);}"
+                ".tb-timeline-errored{background:var(--tb-status-errored);}"
+                ".tb-timeline-running{background:var(--tb-status-running);}")
+            rows = []
+            for lane in sorted(lanes):
+                track_bars = []
+                for bar in lanes[lane]:
+                    left = 100 * (bar["start"] - tl["wall_start"]) / wall
+                    width = max(100 * (bar["end"] - bar["start"]) / wall, 0.4)
+                    dur = board_timeline.format_seconds(bar["end"] - bar["start"])
+                    offset = bar["start"] - tl["wall_start"]
+                    payload = f"{bar['rule']}|{offset:.3f}"
+                    track_bars.append(ui.tags.button(
+                        bar["label"] if width > 9 else "",
+                        class_=f"tb-timeline-bar tb-timeline-{bar['status']}",
+                        style=f"left:{left:.2f}%;width:{width:.2f}%;",
+                        title=f"{bar['rule']} · {bar['label']} · {dur} · {bar['status']}",
+                        onclick=f"Shiny.setInputValue('timeline_bar', '{payload}', {{priority: 'event'}})"))
+                rows.append(ui.div(
+                    ui.span(f"Lane {lane + 1}", class_="tb-timeline-name"),
+                    ui.div(*track_bars, class_="tb-timeline-track"),
+                    class_="tb-timeline-lane"))
+            summary = ui.p(
+                f"{board_timeline.format_seconds(wall)} wall clock · "
+                f"{board_timeline.format_seconds(tl['outside'])} outside jobs "
+                f"(setup, scheduling, storing outputs) · {len(bars)} jobs"
+                + (f" (first 400 shown)" if len(bars) > 400 else ""))
+            max_pos = int(wall) if wall >= 1 else 1
+            controls = ui.div(
+                ui.input_action_button("replay_play", "Play / pause replay"),
+                ui.input_action_button("replay_exit", "Exit replay"),
+                ui.input_slider(
+                    "replay_pos", "Replay",
+                    min=0, max=max_pos, step=1,
+                    value=min(_replay_offset["seconds"] or 0, max_pos)),
+                style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;")
+            return ui.div(style, summary, *rows, controls)
 
     return App(app_ui, server)
 

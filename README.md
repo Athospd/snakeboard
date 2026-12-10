@@ -122,6 +122,17 @@ Failures are remembered: restart the board and the rule is still red
 with its log one double-click away, and the sidebar's **Runs** list
 shows recent outcomes (errored / stopped / crashed / succeeded).
 
+Under the graph, the **Timeline** card shows the last run as bars —
+one per job, lanes for parallelism, with the wall-clock time spent
+outside jobs (setup, scheduling, storing outputs) summarized.
+Click a bar for its rule. The Replay slider under the bars scrubs
+the graph back through the run (Play runs it forward again at
+~60×): statuses rewind to what they were at that moment, and
+scrubbing to the end returns to the live board. Timings come from
+the board's event log for watched runs, else from Snakemake's own
+per-output metadata — so a console or cluster run's timeline and
+replay work too, and `snakeboard state` reports the same bars.
+
 ## Examples
 
 - `examples/workflow` — six rules, one failing on purpose: the tour.

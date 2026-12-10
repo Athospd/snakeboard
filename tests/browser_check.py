@@ -15,6 +15,9 @@ throwaway copy of the example workflow, and drives Chromium through:
   G. value pane (issue #5): interactive/static table kinds, JSON tree,
      scripted HTML under allow-scripts, pickle summary (builtins
      from examples/preview-gallery)
+  H. timeline + replay (issue #9): bars for the last run, bar click
+     focuses its rule, scrubbing rewinds statuses, Play advances,
+     scrubbing to the end restores the live state
 
 Run it from a checkout (Playwright + a Chromium build are the only
 extras; CI installs them):
@@ -811,6 +814,76 @@ def scenario_g(browser, shots):
     say("G. PASS")
 
 
+def scenario_h(browser, shots):
+    say("H. timeline + replay: bars, bar click, scrub, play, exit")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = fresh_workflow(Path(td) / "workflow")
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+            page.click("#run_all")
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "forecast errored after the run", timeout=180)
+            page.wait_for_timeout(3000)  # end-of-run redraw settles
+            wait_for(page, "document.querySelectorAll('.tb-timeline-bar').length >= 12",
+                     "the timeline draws a bar per job of the run", timeout=60)
+            say("  timeline bars:",
+                page.evaluate("document.querySelectorAll('.tb-timeline-bar').length"))
+
+            page.evaluate("document.querySelector('.tb-timeline-bar').click()")
+            wait_for(page, "document.getElementById('preview').innerText.includes(' — ')",
+                     "a timeline bar click shows its rule's details", timeout=20)
+            say("  bar click -> details pane")
+
+            # scrub near the start: forecast has not failed yet there
+            page.evaluate("Shiny.setInputValue('replay_pos', 1, {priority: 'event'})")
+            wait_for(page, f"!document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "scrubbing back un-errors forecast", timeout=20)
+            st = statuses(page)
+            check(st.get("forecast") != "errored",
+                  f"at replay start forecast is not errored yet, got {st}", page)
+            say("  scrubbed to the start:", st)
+
+            # play advances the slider on its own (the whole run plays
+            # in ~60 s, so this takes a few seconds to show)
+            page.click("#replay_play")
+            wait_for(page, "parseFloat(document.getElementById('replay_pos').value) > 1",
+                     "Play advances the replay position", timeout=30)
+            pos = page.evaluate(
+                "parseFloat(document.getElementById('replay_pos').value)")
+            page.click("#replay_play")  # pause
+            page.wait_for_timeout(600)
+            pos = page.evaluate(
+                "parseFloat(document.getElementById('replay_pos').value)")
+            say(f"  Play advanced the slider to {pos:.1f}s (paused at {pos:.1f}s)")
+
+            # scrubbing to the end restores the live (errored) state
+            # (the max lives in the ionRangeSlider plugin options)
+            page.evaluate(
+                "const mx = $('#replay_pos').data('ionRangeSlider').options.max;"
+                " Shiny.setInputValue('replay_pos', mx, {priority: 'event'})")
+            page.wait_for_timeout(1500)
+            say("  after end-scrub slider:",
+                page.evaluate("document.getElementById('replay_pos').value"),
+                "statuses:", statuses(page))
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "the end of the replay equals the live end state", timeout=30)
+            say("  replay end == live end (forecast errored)")
+
+            check_console_clean(page, "H")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("H. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -829,6 +902,7 @@ def main(argv=None):
             scenario_e(browser, shots)
             scenario_f(browser, shots)
             scenario_g(browser, shots)
+            scenario_h(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")
