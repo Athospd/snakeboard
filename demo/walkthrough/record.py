@@ -30,13 +30,20 @@ def main():
         t.caption("forecast failed: open its problem pane")
         t.click_node("forecast", double=True)
         t.preview_cut("Console")
-        t.frame_on("#preview > *", max_h=430, max_zoom=1.8)
+        t.frame_on("#preview > *", max_h=430, max_zoom=1.8, caption_band=True)
         t.hold(2.5)
         t.home()
 
         t.caption("every output previews in place: table.csv as a table")
         t.dblclick_until("table", "sample")
-        t.frame_on("#preview > *", max_h=460, max_zoom=1.7)
+        t.page.wait_for_selector("#preview iframe", timeout=15000)
+        t.js("(() => { let el = document.querySelector('#preview iframe');"
+             " while (el) { el.scrollTop = el.scrollHeight;"
+             "   el.scrollIntoView({block: 'center'});"
+             "   el = el.parentElement; } })()")
+        t.hold(0.4)
+        t.frame_on("#preview iframe", pad=24, max_zoom=1.7,
+                   caption_band=True)
         t.hold(2.5)
         t.home()
 
@@ -45,12 +52,12 @@ def main():
         t.until('document.querySelector(".tb-node-toolbar '
                 'button[data-action=\'unfold\']") !== null', timeout=15)
         t.frame_on([".tb-node-toolbar", bc.node("count"), bc.node("slow")],
-                   max_zoom=1.7)
+                   max_zoom=1.7, caption_band=True)
         t.hold(0.5)
         t.click(".tb-node-toolbar button[data-action='unfold']", dur=0.4)
         t.until("document.querySelectorAll('.tb-branch').length === 3",
                 timeout=20)
-        t.frame_on(".tb-branch", max_zoom=1.6)
+        t.frame_on(".tb-branch", max_zoom=1.6, caption_band=True)
         t.hold(2.0)
         t.home()
         t.page.keyboard.press("Escape")
@@ -69,7 +76,7 @@ def main():
         t.caption("the board notices on its own, and says why")
         t.click_node("count")
         t.preview_cut("before: 2 now: 3")
-        t.frame_on("#preview > *", max_h=420, max_zoom=1.8)
+        t.frame_on("#preview > *", max_h=420, max_zoom=1.8, caption_band=True)
         t.hold(2.5)
         t.home()
 
@@ -77,7 +84,7 @@ def main():
         t.until('document.querySelector(".tb-node-toolbar '
                 'button[data-action=\'run\']") !== null', timeout=15)
         t.frame_on([".tb-node-toolbar", bc.node("count"), bc.node("slow")],
-                   max_zoom=1.9)
+                   max_zoom=1.9, caption_band=True)
         t.hold(0.5)
         t.click(".tb-node-toolbar button[data-action='run']", dur=0.4)
         t.wait_cut(t.node_has_class("count", "uptodate"), timeout=180)

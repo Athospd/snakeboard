@@ -53,6 +53,10 @@ def main(argv=None):
         subprocess.run([sys.executable, str(take / "record.py")],
                        cwd=ROOT, check=True)
 
+    if not (build / "frames.csv").exists():
+        raise SystemExit(f"no recording in {build} "
+                         "(record the take first)")
+
     if "--stills" in argv:
         secs = argv[argv.index("--stills") + 1:]
         for p in assemble.stills(str(build), secs,

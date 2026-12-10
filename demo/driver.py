@@ -244,16 +244,21 @@ class Take:
         self.cam(x + dx, y + dy, zoom, dur)
 
     def frame_on(self, sels, within=None, pad=18, max_zoom=2.2, dur=CUT,
-                 max_h=None):
+                 max_h=None, caption_band=False):
         """Frame a box at the largest zoom that shows it; max_h keeps only
-        its top (a tall pane framed by its head, where the reason sits)."""
+        its top (a tall pane framed by its head, where the reason sits).
+        caption_band reserves the bottom fifth for a caption (the
+        walkthrough mp4), shifting the subject up in frame."""
         if isinstance(sels, str):
             sels = [sels]
         x, y, w, h = self.box(sels, within)
         if max_h is not None:
             h = min(h, max_h)
-        z = min(1280 / (w + 2 * pad), 720 * 0.96 / (h + 2 * pad), max_zoom)
-        self.cam(x + w / 2, y + h / 2, max(z, 1.0), dur)
+        usable = 0.80 if caption_band else 0.96
+        z = min(1280 / (w + 2 * pad), 720 * usable / (h + 2 * pad), max_zoom)
+        z = max(z, 1.0)
+        cy = y + h / 2 + (360 - 720 * usable / 2) / z
+        self.cam(x + w / 2, cy, z, dur)
 
     # -- gestures -------------------------------------------------------------
 

@@ -54,13 +54,25 @@ def main():
             t.click_node("forecast", double=True)
         t.preview_cut("RuleException")
         t.frame_on("#preview > *", max_h=430, max_zoom=1.8)
-        t.hold(2.2)
+        t.hold(1.8)
+        t.home()
 
-        # The captured console, scrolled into the same framing.
+        # Double-click: the value pane's problem view, with the console
+        # the board captured while the job ran (details mode has none).
+        t.click_node("forecast", double=True)
+        t.preview_cut("Console")
+        t.frame_on("#preview > *", max_h=430, max_zoom=1.8)
+        t.hold(1.6)
+
+        # The captured console: tag its <pre>, scroll to it, frame it.
         t.js("(() => { const el = [...document.querySelectorAll("
              "'#preview pre')].find(p => p.innerText.includes('jobid:'));"
-             " if (el) el.scrollIntoView({block: 'center'}); })()")
-        t.hold(1.8)
+             " if (el) { el.id = 'demo-console';"
+             " el.scrollIntoView({block: 'center'}); } })()")
+        t.hold(0.4)
+        if t.js("!!document.getElementById('demo-console')"):
+            t.frame_on("#demo-console", pad=24, max_zoom=1.6)
+        t.hold(1.6)
         t.home()
 
         # The fix, as a code card.

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Demo GIFs rebuilt targetsboard-style (#24): the capture driver now
+  records a continuous CDP screencast with an event log (cursor track,
+  clicks, camera, skip/speed cuts, code cards) and `demo/assemble.py`
+  renders the finished cut — cursor and ripples under a cutting/
+  zooming camera — before the same 960x540/128-colour palette GIF
+  encode upstream uses. Every take is re-staged so it opens on its own
+  subject (built/errored/mid-run off-camera) instead of the shared
+  empty-board opening; the walkthrough mp4 carries captions rendered
+  on the same engine. Artifacts updated on the `media` branch.
 - Bug fix: the Problems tab rendered the reactable object's repr text
   (`Reactable(data=...)`) instead of a table — a reactable-py Props
   object returned from `render.ui` is stringified by Shiny. It now

@@ -32,7 +32,7 @@ dependencies = [
 # Only for tests/browser_check.py (the browser checks); the board itself
 # and the unit/integration tests need nothing beyond the dependencies above.
 [project.optional-dependencies]
-test = ["playwright>=1.40", "pillow>=10"]
+test = ["playwright>=1.40", "pillow>=10", "imageio-ffmpeg"]
 # Interactive value-pane previews (issue #5): data frames render as
 # itables DataTables in the sandboxed preview frame, parquet/pickle/
 # numpy summaries through pandas. Without the extra the board still

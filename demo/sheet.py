@@ -21,9 +21,10 @@ def _load_assemble():
     return mod
 
 
-def sheet(take, out, step=3.0, cols=4, cell=(480, 270)):
+def sheet(build, out, step=3.0, cols=4, cell=(480, 270)):
+    """Contact sheet of the rendered cut in `build` (a take's build dir)."""
     asm = _load_assemble()
-    build = DEMO / take / "build"
+    build = Path(build)
     tl = asm.Timeline(str(build))
     samples = tl.samples()
     total = len(samples) / asm.FPS
@@ -54,7 +55,7 @@ def main(argv=None):
         raise SystemExit("usage: python demo/sheet.py <take> <sheet.png> "
                          "[step-seconds]")
     step = float(argv[2]) if len(argv) > 2 else 3.0
-    print(sheet(argv[0], Path(argv[1]), step=step))
+    print(sheet(DEMO / argv[0] / "build", Path(argv[1]), step=step))
 
 
 if __name__ == "__main__":

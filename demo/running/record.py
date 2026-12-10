@@ -30,12 +30,16 @@ def main():
         t.wait_cut(t.run_over_js(), timeout=90)
         t.hold(0.8)
 
-        # Run all again; the completion is sped up and its wait cut.
+        # Run all again: watch it restart (sped up), then cut to the end.
         t.click("#run_all", dur=0.5)
         t.speed(3)
+        t.until(t.node_has_class("slow", "running"), timeout=120)
+        t.speed(1)
+        t.cam_on(bc.node("slow"), 1.6)
+        t.hold(1.2)
+        t.home()
         t.wait_cut(f"{t.node_has_class('forecast', 'errored')} && "
                    f"{t.run_over_js()}", timeout=180)
-        t.speed(1)
         t.home()
         t.hold(1.6)
 
