@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Adopted the targetsboard Issue+PR workflow: PR template, review
+  checklist (`.github/REVIEW.md`), CONTRIBUTING, and this Unreleased
+  section that changes append to (#15).
+
 ## [0.1.1] - 2026-12-09
 
 - Docs fix: the README's Installation section now says
