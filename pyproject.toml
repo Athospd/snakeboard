@@ -37,7 +37,8 @@ test = ["playwright>=1.40", "pillow>=10"]
 # itables DataTables in the sandboxed preview frame, parquet/pickle/
 # numpy summaries through pandas. Without the extra the board still
 # previews everything, statically.
-preview = ["itables>=2.0", "pandas>=2.0", "reactable>=0.1.6"]
+preview = ["itables>=2.0", "pandas>=2.0", "reactable>=0.1.6",
+           "shinywidgets>=0.7"]
 
 [project.scripts]
 snakeboard = "snakeboard.__main__:main"
