@@ -24,14 +24,13 @@ This package was promoted from a throwaway spike that proved the shape
 ## Installation
 
 ```
-pip install .
+pip install snakeboard
 ```
 
-(A PyPI release is prepared — see `docs/RELEASING.md` — until it lands,
-install from a checkout as above.)
+From a checkout, install the folder instead (`pip install .`).
 
-Install it **non-editable** (a plain `pip install .`, or from PyPI once
-published). Snakemake 9 discovers logger plugins by scanning installed
+Install it **non-editable** (a plain `pip install snakeboard` or
+`pip install .`). Snakemake 9 discovers logger plugins by scanning installed
 top-level packages named `snakemake_logger_plugin_<name>`; an editable
 install is not discovered, so the board's `--logger snakeboard` would
 not find the plugin. This is a Snakemake 9 quirk, not this package's doing.

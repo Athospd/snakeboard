@@ -291,17 +291,16 @@ graph and appears mid-run with its checkpoint-discovered jobs.*
 *Done when:* `pip install snakeboard` + `snakeboard` works from a clean
 venv with no checkout, and the README alone teaches the board.
 
-*Status: done except the upload itself — `snakeboard` was free on
-PyPI when checked; sdist + wheel build clean (metadata verified:
-name, license file, URLs, `Requires-Dist` including the
-`snakemake>=9.27.2,<10` pin); a clean venv with no checkout
+*Status: done and published — `snakeboard` was free on PyPI when
+checked, sdist + wheel build clean (metadata verified: name,
+license file, URLs, `Requires-Dist` including the
+`snakemake>=9.27.2,<10` pin), and a clean venv with no checkout
 `pip install`ed the built wheel (dependencies from PyPI), found the
-`snakeboard` logger plugin, and served the board. Publishing is
-wired as a tag-triggered trusted-publishing workflow
-(`.github/workflows/release.yml`); the one remaining human step is
-the maintainer's one-time PyPI pending-publisher + GitHub
-environment setup in `docs/RELEASING.md` — no credentials exist in
-this environment to upload from. Two example workflows added
+`snakeboard` logger plugin, and served the board. The maintainer
+configured the one-time PyPI pending publisher (see
+`docs/RELEASING.md`); 0.1.0 uploaded via the tag-triggered
+trusted-publishing workflow, and 0.1.1 refreshed the README long
+description on the PyPI page. Two example workflows added
 (checkpoint, large wildcard grid), both covered by
 `tests/test_examples.py`; README gained the article sections
 (running, why a rule reruns, looking at outputs, when a job fails,

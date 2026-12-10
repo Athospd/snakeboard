@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] - 2026-12-09
+
+- Docs fix: the README's Installation section now says
+  `pip install snakeboard` (snakeboard is published on PyPI as of
+  0.1.0; the 0.1.0 long description still said to install from a
+  checkout, and PyPI metadata is immutable per release).
+
 ## [0.1.0] - 2026-12-09
 
 - Step 1 of `docs/PORTING_PLAN.md`: the safety net. The spike's browser
