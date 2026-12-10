@@ -946,7 +946,21 @@ def scenario_i(browser, shots):
                   f"the Problems badge shows the count, got {badge!r} "
                   f"class={badge_class!r}", page)
             say("  Problems badge:", badge, badge_class)
-            if page.locator("#problems .Reactable").count():
+            # with the preview extra installed the tab must be a real
+            # reactable table — returning the Props object from render.ui
+            # prints its repr as text instead (#25)
+            try:
+                import reactable  # noqa: F401
+                import shinywidgets  # noqa: F401
+                import pandas  # noqa: F401
+                have_preview = True
+            except Exception:
+                have_preview = False
+            if have_preview:
+                problems_text = page.inner_text("#problems")
+                check(page.locator("#problems .Reactable").count() >= 1
+                      and "Reactable(data=" not in problems_text,
+                      "Problems renders as a reactable table", page)
                 say("  Problems renders as a reactable table")
 
             page.locator('a[data-value="script"]').click()

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Bug fix: the Problems tab rendered the reactable object's repr text
+  (`Reactable(data=...)`) instead of a table — a reactable-py Props
+  object returned from `render.ui` is stringified by Shiny. It now
+  goes through shinywidgets (`output_widget` + `render_reactable`,
+  added to the `preview` extra); the div-list fallback without the
+  extra is unchanged. Browser scenario I now requires the rendered
+  table when the preview extra is present (#25).
 - Adopted the targetsboard Issue+PR workflow: PR template, review
   checklist (`.github/REVIEW.md`), CONTRIBUTING, and this Unreleased
   section that changes append to (#15).
