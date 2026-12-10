@@ -1,0 +1,46 @@
+---
+title: "Glossary"
+navbar: Glossary
+---
+
+The board's words, for the articles to link to. Snakemake terms win
+where both projects share a word.
+
+**Rule**
+A Snakemake `rule`: one node on the graph. A pattern rule (one with
+wildcards in its outputs) is one node whose jobs are its branches.
+
+**Job / branch**
+One execution of a rule for one wildcard combination. On the board a
+pattern rule's jobs are its branches (unfold with **Branches**);
+branch counts (`2/3` done) ride on the node during a run.
+
+**Output**
+A file a rule declares in `output:`. The board previews outputs, and
+each built output carries recorded provenance (params and code as
+built, inputs, duration, shell command) beside its preview.
+
+**Up to date / outdated / errored / running**
+Node statuses. Between runs they come from `snakemake --summary`;
+during a run, live logger-plugin events win. *Outdated* always comes
+with the specific reason sentence Snakemake computed.
+
+**Upstream / downstream**
+Producers and consumers along the edges: a rule is downstream of the
+rules whose outputs it reads. Rerunning a rule rebuilds it and
+everything downstream of it.
+
+**Workflow**
+The folder holding a `Snakefile` (the unit the board serves).
+Board state (`.snakeboard/`) lives in the workflow folder.
+
+**Timeline**
+The last run drawn to time: one bar per job, lanes for observed
+parallelism, and the wall-clock time spent outside jobs summarized.
+The board's bars come from its event log (watched runs) or
+Snakemake's per-output metadata (unwatched runs).
+
+**Replay**
+Scrubbing the Timeline: the graph rewinds to the statuses as of a
+chosen moment in the last run; Play runs it forward again; the end
+of the replay is the live board.

@@ -1,7 +1,7 @@
 # Contributing to snakeboard
 
-One issue, one branch, one PR (see the [PR template](pull_request_template.md));
-reviews use the checklist in [`REVIEW.md`](REVIEW.md). Branch names:
+One issue, one branch, one PR (see the [PR template](https://github.com/Athospd/snakeboard/blob/main/.github/pull_request_template.md));
+reviews use the checklist in [`REVIEW.md`](https://github.com/Athospd/snakeboard/blob/main/.github/REVIEW.md). Branch names:
 `feat/…`, `fix/…`, `docs/…`, `chore/…`, `release/x.y.z`. Merges are
 merge commits. Add a `CHANGELOG.md` entry under `## Unreleased` with
 every change.

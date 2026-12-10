@@ -1,0 +1,31 @@
+---
+title: "Patterns and branches"
+---
+
+A pattern rule (`out/{sample}.txt`) is one node on the board; its
+wildcard jobs are its **branches**. Focus the rule and press
+**Branches** (Escape folds) to unfold them: each branch is clickable
+and shows that job's own inputs, outputs, params, wildcards, log, and
+status — live while a run is going, so the one failing sample lights
+up red under its rule while its siblings finish green.
+
+Branch counts ride on the node during a run (`2/3` done), which is
+also how you watch a fan-out without unfolding it. Unfolding caps at
+50 branches with a "+N more" count; on `examples/massive-pipeline`
+(300 jobs) that cap is the difference between a graph you can read
+and one you can't.
+
+Stages to try it on:
+
+- `examples/wildcards-workflow` — 4 samples × 3 conditions; unfold
+  `process` into its 12 jobs and ask one job for its provenance.
+- `test-branch-progress` — four branches with staggered sleeps; watch
+  the counts climb.
+- `randomly-breaking` — one sample's branch breaks; unfold, click the
+  red branch, read its job pane.
+
+Rerunning is rule-shaped, not branch-shaped: **Run this rule**
+rebuilds the rule and its downstream (via `--forcerun`). There is no
+job-scoped rerun that skips downstream — Snakemake doesn't offer one
+honestly (see [Reproduce and debug](reproduce-and-debug.qmd) on why
+`--forcerun … --until …` must never be improvised).

@@ -1,0 +1,94 @@
+# Great Docs configuration for snakeboard.
+# Docs: https://posit-dev.github.io/great-docs/user-guide/configuration.html
+# Structure mirrors targetsboard's pkgdown site: grouped articles in
+# reading order (Basics / Debugging / Reference), task-grouped
+# reference, glossary, changelog from GitHub releases.
+
+parser: numpy
+dynamic: true
+
+site_url: https://athospd.github.io/snakeboard/
+
+authors:
+  - name: Athos Petri Damiani
+    role: Author
+    email: athos.damiani@gmail.com
+
+show_contributing: true
+
+navbar_order:
+  - User Guide
+  - Reference
+  - Glossary
+  - Changelog
+
+# Articles live in docs/user_guide/ as .qmd, in reading order.
+user_guide:
+  - section: "Basics"
+    contents:
+      - get-started.qmd
+      - coming-from-the-cli.qmd
+      - running.qmd
+      - looking-at-outputs.qmd
+      - when-a-job-fails.qmd
+      - large-graph.qmd
+      - scripts-and-projects.qmd
+      - sharing.qmd
+  - section: "Debugging"
+    contents:
+      - why-it-reruns.qmd
+      - patterns-and-branches.qmd
+      - reproduce-and-debug.qmd
+      - timing-a-slow-rule.qmd
+  - section: "Reference"
+    contents:
+      - faq.qmd
+      - claude-code.qmd
+      - options.qmd
+
+# API reference, grouped by task (pkgdown-style).
+reference:
+  title: "Reference"
+  desc: "Open the board, read what it shows, preview outputs, and the internals behind them."
+  package: snakeboard
+  sections:
+    - title: "The board"
+      desc: "Launch the board on a workflow, or embed it in your own Shiny app."
+      contents:
+        - app.create_app
+        - app.default_workflow
+    - title: "Reading state"
+      desc: "What the board shows, from any process: statuses, rerun reasons, problems, the last run's timeline."
+      contents:
+        - state.board_state
+        - state.format_state
+        - graph.board_state
+        - graph.rerun_command
+        - timeline.build_timeline
+        - timeline.statuses_at
+    - title: "Previews"
+      desc: "How an output file becomes the value pane's preview, by kind."
+      contents:
+        - previews.classify
+        - previews.read_table
+        - previews.read_dataframe
+        - previews.summarize_object
+    - title: "Themes"
+      desc: "The theme catalogue and how each becomes a Shiny Theme."
+      contents:
+        - themes.shiny_theme
+        - themes.resolve_theme
+        - themes.theme_names
+    - title: "Internals"
+      desc: "The confined Snakemake wrapper, the event fold, and the run recorder."
+      contents:
+        - dagapi.fetch
+        - events.run_progress
+        - recorder.build_record
+        - recorder.read_records
+
+# Publish our hand-written /snakeboard skill through the site (no
+# divergent generated copy).
+skill:
+  enabled: true
+  file: ../skills/snakeboard/SKILL.md

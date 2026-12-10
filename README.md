@@ -169,12 +169,12 @@ targetsboard), one stage per board feature — each runs under
   centred vs non-centred, via CmdStan).
 
 Recorded takes of the board on these workflows live in
-[`demo/`](demo/README.md) (GIFs on the `media` branch), including the
+[`demo/`](https://github.com/Athospd/snakeboard/blob/main/demo/README.md) (GIFs on the `media` branch), including the
 [walkthrough video](https://github.com/Athospd/snakeboard/blob/media/demo/walkthrough.mp4).
 
 ## From scripts to a pipeline: snakemakefy
 
-[`skills/snakemakefy/`](skills/snakemakefy/README.md) is a Claude Code
+[`skills/snakemakefy/`](https://github.com/Athospd/snakeboard/blob/main/skills/snakemakefy/README.md) is a Claude Code
 skill — the analogue of `{targets}`' `targetfy` — that turns an existing
 `.py`/notebook script sequence into an equivalent Snakemake pipeline
 (`Snakefile` + `scripts/`), leaving the originals untouched. Equivalence
@@ -185,7 +185,7 @@ board.
 
 ## With Claude Code: the /snakeboard skill
 
-[`skills/snakeboard/`](skills/snakeboard/README.md) teaches Claude Code
+[`skills/snakeboard/`](https://github.com/Athospd/snakeboard/blob/main/skills/snakeboard/README.md) teaches Claude Code
 to work next to the board, the way targetsboard's plugin does for the R
 board. Type `/snakeboard` (or just mention the board, or ask in a
 `Snakefile` folder why a rule failed or will rerun): the agent reads

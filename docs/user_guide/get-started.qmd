@@ -1,0 +1,49 @@
+---
+title: "Get started"
+---
+
+snakeboard is a live board for a [Snakemake](https://snakemake.readthedocs.io/)
+workflow: the rule graph with live statuses, why each rule is outdated, a
+preview of every output, and Run / Stop next to your editor.
+
+## Installation
+
+```sh
+pip install snakeboard
+```
+
+From a checkout, install the folder instead (`pip install .`). Install it
+**non-editable**: Snakemake 9 discovers logger plugins by scanning installed
+top-level packages named `snakemake_logger_plugin_<name>`, so an editable
+install is not discovered and board-started runs silently lose their live
+view. Requires Python ≥ 3.11; Snakemake is pinned to the 9.x series
+(`>=9.27.2,<10`).
+
+## Your first board
+
+In a folder with a `Snakefile`:
+
+```sh
+snakeboard            # serves on port 8765
+snakeboard --workflow path/to/workflow --port 8766
+```
+
+Then open <http://127.0.0.1:8765> in your browser.
+
+Try it on the example workflow (six rules, one of which fails on purpose):
+
+```sh
+snakeboard --workflow examples/workflow
+```
+
+Change `factor=2` to `3` in `examples/workflow/Snakefile`'s `count` rule:
+the board notices on its own (it watches the Snakefile) — `count` goes
+outdated with the specific reason ("Params have changed…: before: 2 now: 3"),
+and so does everything downstream of it. Then rebuild just `count` from its
+toolbar. That loop — see why, fix, rerun one rule — is the board in one GIF:
+
+![A param change marking count and its downstream outdated, with the reason in the details pane, then only count rebuilt](https://raw.githubusercontent.com/Athospd/snakeboard/media/demo/readme.gif)
+
+From here: [Running your pipeline](running.qmd) for Run/Stop semantics,
+[Why a rule reruns](why-it-reruns.qmd) for the reasons, and
+[the examples](../examples) in the repository for a stage per feature.

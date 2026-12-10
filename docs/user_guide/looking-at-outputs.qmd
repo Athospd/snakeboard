@@ -1,0 +1,37 @@
+---
+title: "Looking at outputs"
+---
+
+Double-click a rule for its values:
+
+![Looking at a table preview, recorded metadata, and an unfolded rule](https://raw.githubusercontent.com/Athospd/snakeboard/media/demo/looking-at-outputs.gif)
+
+- **CSV/TSV** parse properly (quoted commas survive) into tables with a
+  dims/dtypes line — `3 rows × 2 cols · sample: str, count: int` — capped
+  honestly: the note always states the true total. Text and logs cap at
+  8,000 characters shown, likewise with the total stated; JSON renders
+  as a collapsible tree instead of raw text.
+- **Images** embed directly. **HTML, Quarto reports, and interactive
+  plot exports** (self-contained Plotly/Bokeh/Altair) render in a tall,
+  resizable frame whose scripts run sandboxed: `allow-scripts` without
+  `allow-same-origin`, so framed scripts cannot reach the board page.
+- **Pickle, numpy, and parquet outputs** summarize structurally (type,
+  shape, keys, head) rather than ending at "binary file".
+
+With the optional preview extra, tables and data frames become fully
+interactive (sort, filter, page) itables DataTables:
+
+```sh
+pip install "snakeboard[preview]"
+```
+
+Without it, the same tables get a lighter built-in sort/filter/page.
+Either way, each output's recorded provenance — params and code *as
+built*, inputs, duration, shell command — sits beside its preview, so
+"before" and "after" are both on screen.
+
+A pattern rule unfolds into its jobs with the **Branches** button over
+the focused rule (Escape folds): click a job for its own inputs,
+outputs, params, wildcards, log, and status — live while a run is
+going. See [Patterns and branches](patterns-and-branches.qmd). For a
+stage with one output of every kind, open `examples/preview-gallery`.
