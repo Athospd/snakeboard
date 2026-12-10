@@ -18,6 +18,9 @@ throwaway copy of the example workflow, and drives Chromium through:
   H. timeline + replay (issue #9): bars for the last run, bar click
      focuses its rule, scrubbing rewinds statuses, Play advances,
      scrubbing to the end restores the live state
+  I. layout parity (issue #19): theme picker in the top bar, preview
+     pane fixed beside a fill-height graph, Problems tab with count,
+     Script tab, timeline inside the Log tab
 
 Run it from a checkout (Playwright + a Chromium build are the only
 extras; CI installs them):
@@ -828,6 +831,7 @@ def scenario_h(browser, shots):
                            ".classList.contains('react-flow__node-errored')",
                      "forecast errored after the run", timeout=180)
             page.wait_for_timeout(3000)  # end-of-run redraw settles
+            page.locator('a[data-value="log"]').click()
             wait_for(page, "document.querySelectorAll('.tb-timeline-bar').length >= 12",
                      "the timeline draws a bar per job of the run", timeout=60)
             say("  timeline bars:",
@@ -849,7 +853,9 @@ def scenario_h(browser, shots):
             say("  scrubbed to the start:", st)
 
             # play advances the slider on its own (the whole run plays
-            # in ~60 s, so this takes a few seconds to show)
+            # in ~60 s, so this takes a few seconds to show); the
+            # controls live in the Log tab
+            page.locator('a[data-value="log"]').click()
             page.click("#replay_play")
             wait_for(page, "parseFloat(document.getElementById('replay_pos').value) > 1",
                      "Play advances the replay position", timeout=30)
@@ -884,6 +890,75 @@ def scenario_h(browser, shots):
     say("H. PASS")
 
 
+def scenario_i(browser, shots):
+    say("I. layout parity: top-bar theme picker, Problems/Script tabs, fixed preview")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = fresh_workflow(Path(td) / "workflow")
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+            in_topbar = page.evaluate(
+                "(() => { const el = document.getElementById('theme_pick');"
+                " return !!el && el.getBoundingClientRect().top < 90; })()")
+            check(in_topbar, "the theme picker sits in the top bar", page)
+            say("  theme picker is in the top bar")
+
+            # preview pane beside (right of) a fill-height graph (the
+            # #preview output div is display:contents; measure its
+            # sidebar-content box)
+            wait_for(page, "document.querySelector('#preview')"
+                           ".closest('.sidebar-content')"
+                           ".getBoundingClientRect().width > 0",
+                     "the preview sidebar has laid out", timeout=20)
+            geo = page.evaluate(
+                "(() => { const g = document.getElementById('flow')"
+                ".getBoundingClientRect();"
+                " const p = document.querySelector('#preview')"
+                ".closest('.sidebar-content').getBoundingClientRect();"
+                " return {gx: g.x, gw: g.width, gh: g.height, px: p.x}; })()")
+            check(geo["px"] > geo["gx"] and geo["gh"] >= 400,
+                  f"preview sits right of a fill-height graph, got {geo}", page)
+            say("  graph fills, preview beside it:", geo)
+
+            page.click("#run_all")
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "forecast errored after the run", timeout=180)
+            page.wait_for_timeout(3000)
+
+            page.locator('a[data-value="problems"]').click()
+            wait_for(page, "document.getElementById('problems').innerText"
+                           ".includes('--forcerun forecast')",
+                     "the Problems tab lists forecast with its rerun command",
+                     timeout=20)
+            badge = page.evaluate(
+                "document.querySelector('a[data-value=\"problems\"]').innerText")
+            check("(1)" in badge,
+                  f"the Problems tab title carries the count, got {badge!r}", page)
+            say("  Problems tab:", badge.strip())
+
+            page.locator('a[data-value="script"]').click()
+            wait_for(page, "document.getElementById('script_view').innerText"
+                           ".includes('rule forecast')",
+                     "the Script tab shows the Snakefile as on disk", timeout=20)
+            say("  Script tab shows the Snakefile")
+
+            page.locator('a[data-value="log"]').click()
+            wait_for(page, "document.querySelectorAll('.tb-timeline-bar').length >= 12",
+                     "the Log tab carries the timeline bars", timeout=30)
+            say("  Log tab carries the timeline")
+
+            check_console_clean(page, "I")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("I. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -903,6 +978,7 @@ def main(argv=None):
             scenario_f(browser, shots)
             scenario_g(browser, shots)
             scenario_h(browser, shots)
+            scenario_i(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")

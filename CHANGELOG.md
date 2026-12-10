@@ -12,6 +12,13 @@
   the ready articles translated (Basics/Debugging/Reference),
   task-grouped API reference, glossary, and changelog from GitHub
   releases; deployed to GitHub Pages on every push to `main` (#13).
+- Layout parity with targetsboard (#19): top bar (brand, theme
+  picker + dark toggle), "Control Panel" sidebar with a structured
+  run summary, workflow bar, and a tab card — Board (graph with the
+  preview as a fixed right sidebar), Problems (count badge, click
+  through to details), Log (timeline + replay + console), Script
+  (the Snakefile as on disk). Page is fillable; all Shiny/Bootstrap
+  primitives, no widget-bundle change. Demo takes re-recorded.
 
 ## [0.1.1] - 2026-12-09
 
