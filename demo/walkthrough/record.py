@@ -30,19 +30,17 @@ def main():
         t.caption("forecast failed: open its problem pane")
         t.click_node("forecast", double=True)
         t.preview_cut("Console")
-        t.frame_on("#preview > *", max_h=430, max_zoom=1.8, caption_band=True)
+        t.frame_on("#preview_note > *", max_h=430, max_zoom=1.8, caption_band=True)
         t.hold(2.5)
         t.home()
 
         t.caption("every output previews in place: table.csv as a table")
         t.dblclick_until("table", "sample")
         t.page.wait_for_selector("#preview iframe", timeout=15000)
-        t.js("(() => { let el = document.querySelector('#preview iframe');"
-             " while (el) { el.scrollTop = el.scrollHeight;"
-             "   el.scrollIntoView({block: 'center'});"
-             "   el = el.parentElement; } })()")
+        t.js("document.querySelector('#preview iframe')"
+             ".scrollIntoView({block: 'center'})")
         t.hold(0.4)
-        t.frame_on("#preview iframe", pad=24, max_zoom=1.7,
+        t.frame_on(".tb-preview-card", max_h=600, max_zoom=1.7,
                    caption_band=True)
         t.hold(2.5)
         t.home()
@@ -76,7 +74,7 @@ def main():
         t.caption("the board notices on its own, and says why")
         t.click_node("count")
         t.preview_cut("before: 2 now: 3")
-        t.frame_on("#preview > *", max_h=420, max_zoom=1.8, caption_band=True)
+        t.frame_on("#preview_note > *", max_h=420, max_zoom=1.8, caption_band=True)
         t.hold(2.5)
         t.home()
 

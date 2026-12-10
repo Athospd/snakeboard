@@ -11,7 +11,7 @@ from driver import ROOT, Take, bc  # noqa: E402
 
 
 def _frame_pane(t, hold=2.0, max_h=460):
-    t.frame_on("#preview > *", max_h=max_h, max_zoom=1.7)
+    t.frame_on(".tb-preview-card", max_h=max_h, max_zoom=1.7)
     t.hold(hold)
     t.home()
 
@@ -32,8 +32,9 @@ def main():
         t.start_take()
         t.hold(0.8)
 
-        t.dblclick_until("table_csv", "a,b")
-        _frame_pane(t, hold=2.0)
+        t.dblclick_until("table_csv", "table.csv")
+        t.page.wait_for_selector("#preview iframe", timeout=15000)
+        _frame_pane(t, hold=2.0, max_h=600)
 
         t.dblclick_until("plot", "plot.png")
         t.page.wait_for_selector("#preview img[src^='data:image']",
@@ -49,18 +50,21 @@ def main():
         t.hold(2.2)
         t.home()
 
-        t.dblclick_until("nested_json", "coef")
-        # expand the JSON tree (it renders collapsed) and scroll it into
-        # the framing, below the recorded code
+        t.dblclick_until("nested_json", "dict · 2 keys")
+        # expand the JSON tree (it renders collapsed), tag its tail and
+        # scroll it into the framing
         t.js("(() => { const p = document.getElementById('preview');"
              " p.querySelectorAll('details').forEach(d => { d.open = true; });"
              " const ds = p.querySelectorAll('details');"
              " let el = ds[ds.length - 1];"
+             " if (el) { el.id = 'demo-tree'; }"
              " while (el) { el.scrollTop = el.scrollHeight;"
              "   el.scrollIntoView({block: 'center'});"
              "   el = el.parentElement; } })()")
         t.hold(0.4)
-        _frame_pane(t, hold=2.0)
+        t.frame_on("#demo-tree", pad=24, max_zoom=1.6)
+        t.hold(2.0)
+        t.home()
 
         t.click_node("interactive_page", double=True)
         t.skip(True)
@@ -68,7 +72,9 @@ def main():
             "the script ran").wait_for(timeout=15000)
         t.hold(0.25)
         t.skip(False)
-        _frame_pane(t, hold=2.2)
+        t.frame_on("#preview iframe", pad=24, max_zoom=1.5)
+        t.hold(2.2)
+        t.home()
 
         t.dblclick_until("frame_pickle", "3 items")
         _frame_pane(t, hold=2.0)

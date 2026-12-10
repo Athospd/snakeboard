@@ -21,6 +21,9 @@ throwaway copy of the example workflow, and drives Chromium through:
   I. layout parity (issue #19): theme picker in the top bar, preview
      pane fixed beside a fill-height graph, Problems tab with count,
      Script tab, timeline inside the Log tab
+  J. value pane parity (issue #23): card header (facts, copy chip,
+     full-screen), per-output tabs + Command/Settings, tab memory,
+     branch picker, and a reasons-only edit not rebuilding the value
 
 Run it from a checkout (Playwright + a Chromium build are the only
 extras; CI installs them):
@@ -245,9 +248,17 @@ def scenario_a(browser, shots):
                   f"table.csv previewed as a table, got: {preview[:300]!r}", page)
             say("  table.csv previewed")
 
-            preview = dblclick_until(page, "count", 'params: ["2"]',
-                                     "count's preview shows its recorded metadata")
-            say("  count's metadata (params) shown")
+            preview = dblclick_until(page, "count", "count/a.txt",
+                                     "count's preview shows its output tab")
+            # recorded metadata lives in the Settings tab now (#23)
+            page.locator('#preview_tabs a[data-value="sb_set"]').click()
+            wait_for(page, "document.getElementById('preview').innerText"
+                           ".includes('params:') && "
+                           "document.getElementById('preview').innerText"
+                           ".includes('factor')",
+                     "count's Settings tab shows its recorded params",
+                     timeout=20)
+            say("  count's metadata (params, Settings tab) shown")
 
             # focus: the pane switches to details (via another rule first:
             # count is already focused from its double-click, and the
@@ -293,7 +304,7 @@ def scenario_a(browser, shots):
             for downstream in ("slow", "table", "summary"):
                 check(st.get(downstream) == "outdated",
                       f"{downstream} outdated downstream of count, got {st}", page)
-            preview = dblclick_until(page, "count", "(params changed)",
+            preview = dblclick_until(page, "count", "before: 2 now: 3",
                                      "count's preview names the detailed reason")
             check("before: 2 now: 3" in preview,
                   f"count's preview names the detailed reason, got: {preview[:300]!r}", page)
@@ -764,7 +775,7 @@ def scenario_g(browser, shots):
                      "the whole gallery built", timeout=180)
             say("  gallery built:", statuses(page))
 
-            dblclick_until(page, "table_csv", "a,b",
+            dblclick_until(page, "table_csv", "table.csv",
                            "table_csv previews (widget or static table)")
             # the DataTable initializes async inside its sandbox frame
             wait_for(page, "!!document.querySelector('#preview table.sb-table')"
@@ -785,7 +796,7 @@ def scenario_g(browser, shots):
                   f"the enhanced static table (widget={widget} static={static})", page)
             say(f"  table_csv preview: widget={widget} static={static}")
 
-            dblclick_until(page, "nested_json", "coef",
+            dblclick_until(page, "nested_json", "dict · 2 keys",
                            "nested.json previews")
             wait_for(page, "document.querySelectorAll('#preview details').length >= 2",
                      "nested.json renders as a collapsible tree", timeout=20)
@@ -983,6 +994,127 @@ def scenario_i(browser, shots):
     say("I. PASS")
 
 
+def scenario_j(browser, shots):
+    say("J. value pane parity (#23): card, tabs, branch picker, "
+        "no rebuild on reasons-only edits")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = fresh_workflow(Path(td) / "workflow")
+        # a two-output rule, added to `all` so Run all builds it
+        sf = wf / "Snakefile"
+        text = sf.read_text(encoding="utf-8")
+        text = text.replace('"forecast.txt",',
+                            '"forecast.txt",\n        "multi_out.txt",\n'
+                            '        "multi_extra.txt",', 1)
+        text += '''
+
+rule multi:
+    output:
+        "multi_out.txt",
+        "multi_extra.txt",
+    run:
+        open(output[0], "w").write("OUT-CONTENT\\n")
+        open(output[1], "w").write("EXTRA-CONTENT\\n")
+'''
+        sf.write_text(text, encoding="utf-8")
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots, n_rules=7)
+            page.click("#run_all")
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "forecast errored after the run", timeout=180)
+            wait_for(page, "document.getElementById('info').innerText"
+                           ".includes('run going: False')",
+                     "the run has ended", timeout=90)
+
+            # the value card: per-output tabs, Command, Settings
+            dblclick_until(page, "multi", "OUT-CONTENT",
+                           "multi's first output previews")
+            tabs = page.evaluate(
+                "[...document.querySelectorAll('#preview_tabs .nav-link')]"
+                ".map(a => a.dataset.value)")
+            check(tabs == ["sb_out_0", "sb_out_1", "sb_cmd", "sb_set"],
+                  f"per-output tabs then Command/Settings, got {tabs}", page)
+            check(page.locator(".tb-copy-chip").count() >= 1,
+                  "the copy chip is in the card header", page)
+            has_fullscreen = page.evaluate(
+                "!!document.querySelector('.tb-preview-card "
+                ".bslib-full-screen-enter')")
+            check(has_fullscreen, "the full-screen toggle is present", page)
+            say("  card tabs, copy chip, full-screen toggle present")
+
+            page.locator('#preview_tabs a[data-value="sb_cmd"]').click()
+            wait_for(page, "document.getElementById('preview').innerText"
+                           ".includes('open(output[0]')",
+                     "the Command tab shows the recorded code", timeout=20)
+            say("  Command tab shows the recorded code")
+            shot(page, "j1-command-tab.png")
+
+            # tab memory: Settings picked here stays picked for count
+            page.locator('#preview_tabs a[data-value="sb_set"]').click()
+            dblclick_until(page, "count", "wildcards:",
+                           "count opens on the remembered Settings tab")
+            set_active = page.evaluate(
+                "document.querySelector('#preview_tabs a[data-value=\"sb_set\"]')"
+                ".classList.contains('active')")
+            check(set_active, "the last-picked tab is remembered", page)
+            say("  tab memory across rules")
+
+            # branch picker: All -> job 1 -> job 2 -> job 1 -> All
+            page.locator('#preview_tabs a[data-value="sb_out_0"]').click()
+            wait_for(page, "document.getElementById('preview').innerText"
+                           ".includes('count/a.txt')",
+                     "all-branches preview shows count/a.txt", timeout=20)
+            check(page.locator("#preview_branch_next").count() >= 1,
+                  "the branch picker is in the header", page)
+            page.click("#preview_branch_next")
+            wait_for(page, "document.getElementById('preview').innerText"
+                           ".includes('s=a')",
+                     "next branch shows job 1 (s=a)", timeout=20)
+            page.click("#preview_branch_next")
+            wait_for(page, "document.getElementById('preview').innerText"
+                           ".includes('s=b')",
+                     "next branch shows job 2 (s=b)", timeout=20)
+            say("  branch picker steps jobs")
+            page.click("#preview_branch_prev")
+            page.click("#preview_branch_prev")
+            wait_for(page, "document.getElementById('preview').innerText"
+                           ".includes('All branches')",
+                     "prev twice returns to all branches", timeout=20)
+            shot(page, "j2-branch-picker.png")
+
+            # a reasons-only edit (count's param) updates the note above
+            # table's card without rebuilding table's value
+            dblclick_until(page, "table", "sample", "table.csv previews")
+            marked = page.evaluate(
+                "(() => { window.__sbEl = document.querySelector("
+                "'#preview iframe') || document.querySelector("
+                "'#preview table.sb-table'); return !!window.__sbEl; })()")
+            check(marked, "table's value element found to mark", page)
+            sf.write_text(sf.read_text(encoding="utf-8")
+                          .replace("factor=2", "factor=3"), encoding="utf-8")
+            wait_for(page, "document.getElementById('preview_note')"
+                           ".innerText.includes('Input files updated')",
+                     "table's reason arrives in the note", timeout=90)
+            same = page.evaluate(
+                "window.__sbEl === (document.querySelector('#preview iframe')"
+                " || document.querySelector('#preview table.sb-table'))")
+            check(same, "the value DOM node survived a reasons-only edit",
+                  page)
+            say("  reasons-only edit: note updated, value not rebuilt")
+            shot(page, "j3-no-rebuild.png")
+
+            check_console_clean(page, "J")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+    say("J. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -1003,6 +1135,7 @@ def main(argv=None):
             scenario_g(browser, shots)
             scenario_h(browser, shots)
             scenario_i(browser, shots)
+            scenario_j(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")

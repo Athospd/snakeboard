@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Value pane parity with targetsboard (#23): the preview is now a
+  full-screen-able card with a header (rule name, facts row — kind,
+  total size, built time — branch picker for pattern rules with
+  prev/next/number and an All-branches view gated by total size, and
+  a copy-the-rerun-command chip) over a tabbed body: one tab per
+  output, then Command (recorded shell/code + rerun command) and
+  Settings (params, wildcards, inputs/outputs, log, built duration),
+  with last-picked-tab memory across rules. Why-outdated and the
+  problem (exception/log/console) render as their own output above
+  the card, and the card rebuilds only when its outputs' files or
+  recorded metadata move — a reasons-only poller redraw no longer
+  rebuilds the value (no itables re-render/flicker; browser check J
+  asserts the value DOM node survives a param edit). A CSS spinner
+  shows over the card while it recalculates. Demo takes that show
+  previews re-recorded (`media` @6c48412).
 - Demo GIFs rebuilt targetsboard-style (#24): the capture driver now
   records a continuous CDP screencast with an event log (cursor track,
   clicks, camera, skip/speed cuts, code cards) and `demo/assemble.py`

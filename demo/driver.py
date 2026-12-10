@@ -211,8 +211,8 @@ class Take:
     def box(self, sels, within=None):
         """The box around one or more elements (all matches of each
         selector, unioned — a Shiny output is `display: contents` with a
-        zero rect of its own, so panes frame as `#preview > *`), clipped
-        to the viewport."""
+        zero rect of its own, so panes frame as `#preview_note > *` or
+        `.tb-preview-card`), clipped to the viewport."""
         return tuple(self.js(
             "(() => { const sels = %s; let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;"
             " for (const s of sels) { for (const e of document.querySelectorAll(s)) {"
