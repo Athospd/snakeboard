@@ -66,6 +66,10 @@ def main(argv=None):
                              "--use-conda, --snakemake-arg --executor "
                              "cluster-generic); do not override "
                              "--cores/--logger/--keep-going")
+    parser.add_argument("--theme", default=None,
+                        help="board theme to start with (overrides the "
+                             "browser-remembered pick; see "
+                             "snakeboard/themes.py for the list)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765,
                         help="port to serve on (default: 8765)")
@@ -78,9 +82,12 @@ def main(argv=None):
     from . import state as _state
     from .app import create_app, default_workflow
 
-    app = create_app(workflow_dir=args.workflow, events_path=args.events,
-                     cores=args.cores, via_api=not args.via_cli,
-                     extra_args=args.snakemake_arg)
+    try:
+        app = create_app(workflow_dir=args.workflow, events_path=args.events,
+                         cores=args.cores, via_api=not args.via_cli,
+                         extra_args=args.snakemake_arg, theme=args.theme)
+    except ValueError as e:
+        parser.error(str(e))
     # record this board where `snakeboard state` (and the /snakeboard
     # skill) can find it; removed on exit if it is still ours
     workflow_dir = _Path(args.workflow) if args.workflow \

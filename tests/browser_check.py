@@ -9,6 +9,9 @@ throwaway copy of the example workflow, and drives Chromium through:
      "params changed" on the rule and outdated downstream
   B. Run all -> Stop mid-run (nodes settle, nothing left running) ->
      Run all again (the lock was freed, the run completes)
+  F. themes: pick Nord (page reloads ?theme=Nord), dark-mode toggle
+     (page + widget go dark), remembered pick restored on a bare load,
+     and a launcher-forced theme ($SNAKEBOARD_THEME) winning
 
 Run it from a checkout (Playwright + a Chromium build are the only
 extras; CI installs them):
@@ -636,6 +639,91 @@ def scenario_e(browser, shots):
     say("E. PASS")
 
 
+def scenario_f(browser, shots):
+    say("F. themes: pick, dark mode, remembered pick, forced theme")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = fresh_workflow(Path(td) / "workflow")
+        server = BoardServer(wf, Path(td) / "server.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+            picked = page.evaluate(
+                "document.getElementById('theme_pick').value")
+            check(picked == "Snakeboard",
+                  f"the board starts on the default theme, got {picked!r}", page)
+            say("  default theme:", picked)
+
+            page.select_option("#theme_pick", "Nord")
+            page.wait_for_url(lambda u: "theme=Nord" in u, timeout=30000)
+            page.wait_for_load_state("networkidle")
+            wait_for(page, "document.querySelectorAll('.react-flow__node').length === 6",
+                     "the board redraws on the Nord theme", timeout=30)
+            body_bg = page.evaluate(
+                "getComputedStyle(document.documentElement).getPropertyValue('--bs-body-bg').trim()")
+            check(body_bg == "#eceff4",
+                  f"Nord light body-bg #eceff4, got {body_bg!r}", page)
+            say("  Nord light:", body_bg)
+
+            # the toggle is a web component; its button lives in shadow
+            # DOM and a host-element click misses it (a user clicks the
+            # visible sun/moon button itself)
+            page.evaluate(
+                "document.getElementById('dark_mode').shadowRoot"
+                ".querySelector('button').click()")
+            wait_for(page, "document.documentElement.getAttribute('data-bs-theme') === 'dark'",
+                     "dark mode flips the page", timeout=15)
+            wait_for(page, "Array.from(document.querySelectorAll('*'))"
+                           ".some(e => e.classList && e.classList.contains('tb-dark'))",
+                     "the widget goes dark (tb-dark) via the pushed config", timeout=20)
+            body_bg = page.evaluate(
+                "getComputedStyle(document.documentElement).getPropertyValue('--bs-body-bg').trim()")
+            check(body_bg == "#2e3440",
+                  f"Nord dark body-bg #2e3440, got {body_bg!r}", page)
+            say("  Nord dark:", body_bg)
+            shot(page, "f1-nord-dark.png")
+
+            # remembered: a bare load (no ?theme=) redirects to the pick
+            page.goto(server.url)
+            page.wait_for_url(lambda u: "theme=Nord" in u, timeout=30000)
+            page.wait_for_load_state("networkidle")
+            wait_for(page, "document.querySelectorAll('.react-flow__node').length === 6",
+                     "the remembered theme reloads the board", timeout=30)
+            say("  remembered pick restored on a bare load")
+            check_console_clean(page, "F")
+            page.close()
+        finally:
+            if page is not None:
+                page.close()
+            server.stop()
+
+        # forced at launch: wins over the (empty) browser memory, and
+        # a dark-only theme hides the mode switch
+        os.environ["SNAKEBOARD_THEME"] = "Darkly"
+        server = BoardServer(wf, Path(td) / "server2.log")
+        page = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+            picked = page.evaluate(
+                "document.getElementById('theme_pick').value")
+            check(picked == "Darkly",
+                  f"forced theme picked, got {picked!r}", page)
+            wait_for(page, "document.documentElement.getAttribute('data-bs-theme') === 'dark'",
+                     "a dark-only theme starts dark", timeout=15)
+            check(not page.locator("#dark_mode").is_visible(),
+                  "the mode switch is hidden for a dark-only theme", page)
+            say("  forced Darkly: starts dark, switch hidden")
+            check_console_clean(page, "F-forced")
+            page.close()
+        finally:
+            os.environ.pop("SNAKEBOARD_THEME", None)
+            if page is not None:
+                page.close()
+            server.stop()
+    say("F. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -652,6 +740,7 @@ def main(argv=None):
             scenario_c(browser, shots)
             scenario_d(browser, shots)
             scenario_e(browser, shots)
+            scenario_f(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")

@@ -182,6 +182,19 @@ tools when available.
 claude plugin install snakeboard --marketplace Athospd/snakeboard
 ```
 
+## Themes
+
+The sidebar's **Theme** picker recolours the whole board — page and
+graph — with its light/dark counterpart switch beside it. Choices:
+the default **Snakeboard** look, its own **Flow** palette, editor
+palettes (Catppuccin, Tokyo Night, Nord, Gruvbox, Solarized, GitHub,
+and the dark-only Glow Night and 2077), and a Bootswatch subset
+(Cosmo, Darkly, Minty, Pulse, Vapor). Your pick and mode are
+remembered in the browser. To force a starting theme (e.g. in a
+shared launch script), use `snakeboard --theme Nord` or
+`$SNAKEBOARD_THEME`; dark-only themes start dark with the switch
+hidden.
+
 ## Large workflows
 
 Refreshing is in-process: rule graph and summary together cost ~0.1 s

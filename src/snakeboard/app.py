@@ -16,6 +16,7 @@ import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from htmltools import HTMLDependency
 from shiny import App, reactive, render, ui
@@ -24,6 +25,7 @@ from . import events as board_events
 from . import graph
 from . import previews
 from . import recorder
+from . import themes as board_themes
 
 HERE = Path(__file__).resolve().parent
 WWW = HERE / "www"
@@ -40,6 +42,8 @@ DEPENDENCIES = [
     HTMLDependency("reactwidget", "2.0.0", source={"subdir": str(WWW)}, script={"src": "react-tools.js"}),
     HTMLDependency("snakeboard", BUNDLE_VERSION, source={"subdir": str(WWW)},
                    script={"src": "snakeboard.js"}),
+    HTMLDependency("snakeboard-themes", "1.0.0", source={"subdir": str(WWW)},
+                   script={"src": "themes.js"}),
 ]
 
 
@@ -88,7 +92,7 @@ def default_events_path(workflow_dir: Path) -> Path:
 
 
 # ---- The board's contract: nodes, edges and statuses, as the widget expects them ----------
-def configuration(state, statuses):
+def configuration(state, statuses, color_mode="light"):
     """The widget's configuration, the same shape the R board writes.
     Positions are {x: 0, y: 0} with a level: layout is client-side."""
     nodes = [{
@@ -105,7 +109,7 @@ def configuration(state, statuses):
 
     return {"id": "flow", "nodes": nodes, "edges": edges, "height": "100%", "width": "100%",
             "background_color": "#f0e5d7", "background_marks_color": "#2f223d",
-            "options": {"color_mode": "light", "minimap": True, "controls": True,
+            "options": {"color_mode": color_mode, "minimap": True, "controls": True,
                         "background": "dots", "edge_type": "default",
                         # big graphs: render only what's in view
                         "only_render_visible": len(state["rules"]) > 100,
@@ -297,7 +301,13 @@ def _read_lines(paths, workflow_dir):
 
 # ---- The app --------------------------------------------------------------------------------
 def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
-               extra_args=()):
+               extra_args=(), theme=None):
+    """`theme`: a board theme name (snakeboard/themes.py) forcing the
+    starting theme over the browser-remembered pick; or $SNAKEBOARD_THEME.
+    Unknown names are an error here, at startup, not in the page."""
+    forced_theme = theme or os.environ.get("SNAKEBOARD_THEME") or None
+    if forced_theme:
+        board_themes.check_theme(forced_theme)
     workflow_dir = Path(workflow_dir) if workflow_dir is not None else default_workflow()
     events_path = (Path(events_path) if events_path is not None
                    else default_events_path(workflow_dir))
@@ -307,24 +317,51 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
     initial_records = recorder.read_records(runs_path)
     initial_errors = recorder.last_errors(initial_records)
 
-    app_ui = ui.page_sidebar(
-        ui.sidebar(
-            ui.h5("snakeboard"),
-            ui.input_action_button("run_all", "Run all"),
-            ui.input_action_button("stop", "Stop"),
-            ui.input_action_button("refresh", "Refresh"),
-            ui.hr(),
-            ui.output_code("info"),
-            ui.output_ui("runs_list"),
-            width=260,
-        ),
-        ui.layout_columns(
-            widget(configuration(initial, board_events.idle_statuses(initial, initial_errors))),
-            ui.card(ui.card_header("Details / value / problem"), ui.output_ui("preview")),
-            col_widths=(8, 4),
-        ),
-        title="snakeboard",
-    )
+    def app_ui(request):
+        # Per-request UI: the effective theme (forced > ?theme= pick >
+        # default) is compiled into this page load by Shiny's Theme
+        # machinery; www/themes.js reloads with ?theme= on a pick and
+        # restores the remembered pick on load.
+        params = request.query_params if request is not None else {}
+        effective = board_themes.resolve_theme(
+            forced_theme, params.get("theme"))
+        dark_only = board_themes.is_dark_only(effective)
+        qmode = params.get("mode")
+        initial_mode = "dark" if dark_only else (
+            qmode if qmode in ("light", "dark") else "light")
+        cfg = {"forced": forced_theme is not None, "current": effective,
+               "darkOnly": dark_only}
+        dark_widget = ui.input_dark_mode(id="dark_mode", mode=initial_mode)
+        if dark_only:
+            dark_widget = ui.div(dark_widget, style="display: none;")
+        return ui.page_sidebar(
+            ui.sidebar(
+                ui.tags.script(
+                    f"window.__sbTheme = {json.dumps(cfg)};"),
+                ui.h5("snakeboard"),
+                ui.input_action_button("run_all", "Run all"),
+                ui.input_action_button("stop", "Stop"),
+                ui.input_action_button("refresh", "Refresh"),
+                ui.hr(),
+                ui.input_select(
+                    "theme_pick", "Theme",
+                    choices=board_themes.theme_choices(), selected=effective),
+                dark_widget,
+                ui.hr(),
+                ui.output_code("info"),
+                ui.output_ui("runs_list"),
+                width=260,
+            ),
+            ui.layout_columns(
+                widget(configuration(
+                    initial, board_events.idle_statuses(initial, initial_errors),
+                    color_mode="dark" if initial_mode == "dark" else "light")),
+                ui.card(ui.card_header("Details / value / problem"), ui.output_ui("preview")),
+                col_widths=(8, 4),
+            ),
+            title="snakeboard",
+            theme=board_themes.shiny_theme(effective),
+        )
 
     def server(input, output, session):
         state = reactive.value(initial)
@@ -336,6 +373,32 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
         # ("job", (pattern, position)) from a branch click
         pane = reactive.value(("details", None))
         unfolded = reactive.value(None)
+
+        # the theme this session resolved to (same precedence as the
+        # UI callable), and the widget's colour mode from Shiny's
+        # dark-mode input (dark-only themes are always dark)
+        try:
+            _search = session.client_data["url_search"] or ""
+        except Exception:
+            _search = ""
+        _qs = parse_qs(_search.lstrip("?"))
+        theme_name = board_themes.resolve_theme(
+            forced_theme, (_qs.get("theme") or [None])[0])
+        theme_dark_only = board_themes.is_dark_only(theme_name)
+
+        def current_color_mode():
+            if theme_dark_only:
+                return "dark"
+            try:
+                value = input.dark_mode()
+            except Exception:
+                value = None
+            return "dark" if value == "dark" else "light"
+
+        @reactive.effect
+        @reactive.event(lambda: current_color_mode())
+        async def _mode_changed():
+            await redraw()
 
         def _widget_input(name):
             return getattr(input, name)() if name in input else None
@@ -372,7 +435,8 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
             session.send_input_message(
                 "flow", {"value": 0,
                          "configuration": configuration(
-                             s, board_events.idle_statuses(s, errors()))})
+                             s, board_events.idle_statuses(s, errors()),
+                             color_mode=current_color_mode())})
 
         checkpoint_seen = set()
 
