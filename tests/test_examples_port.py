@@ -9,7 +9,9 @@ absent — never silently pass.
 """
 import importlib.util
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -166,7 +168,8 @@ class PortedTestShapes(unittest.TestCase):
         proc = subprocess.Popen(
             [*graph.snakemake_cmd(), "--cores", "1"],
             cwd=str(wf), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace")
+            text=True, encoding="utf-8", errors="replace",
+            start_new_session=(sys.platform != "win32"))
         try:
             time.sleep(4)
             self.assertIsNone(proc.poll(), "long-run finished already?!")
@@ -178,11 +181,18 @@ class PortedTestShapes(unittest.TestCase):
                         ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                         capture_output=True)
                 else:
-                    proc.terminate()
-                proc.wait(timeout=60)
+                    # SIGTERM alone makes Snakemake wait out the sleeping
+                    # job; kill the whole group (the job is a child)
+                    try:
+                        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        proc.kill()
+                proc.wait(timeout=30)
 
     def test_randomly_breaking(self):
-        wf, out = run_port("randomly-breaking", ["agg.txt", "work"])
+        # --keep-going: flaky's failure must not stop s5/s7 from running
+        wf, out = run_port("randomly-breaking", ["agg.txt", "work"],
+                           keep_going=True)
         self.assertNotEqual(out.returncode, 0, combined(out)[-1500:])
         self.assertTrue((wf / "work" / "s5.txt").exists())
         self.assertTrue((wf / "work" / "s7.txt").exists())
