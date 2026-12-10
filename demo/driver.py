@@ -10,6 +10,7 @@ drive the board identically.
 """
 import importlib.util
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -48,6 +49,9 @@ class Take:
     def __enter__(self):
         from playwright.sync_api import sync_playwright
 
+        # Recorded in Nord dark, like targetsboard's takes: the forced
+        # theme comes from the launcher env, dark mode from ?mode=dark.
+        os.environ["SNAKEBOARD_THEME"] = "Nord"
         if self.frames.exists():
             shutil.rmtree(self.frames)
         self.frames.mkdir(parents=True)
@@ -67,7 +71,7 @@ class Take:
             kwargs["record_video_size"] = VIEWPORT
         self.context = self.browser.new_context(**kwargs)
         self.page = self.context.new_page()
-        self.page.goto(self.server.url)
+        self.page.goto(self.server.url + "/?mode=dark")
         self.page.wait_for_load_state("networkidle")
         bc.wait_for(
             self.page,
@@ -83,6 +87,7 @@ class Take:
         return dest
 
     def __exit__(self, *exc):
+        os.environ.pop("SNAKEBOARD_THEME", None)
         try:
             if self.page is not None:
                 self.page.close()

@@ -2,7 +2,9 @@
 
 Real recordings of the board, in headless Chromium, on the example
 workflow (`examples/workflow` — `forecast` fails on purpose, and several
-takes use that). Each take is a folder with a `record.py`; the shared
+takes use that). Like targetsboard's takes, every recording is in
+**Nord dark** (the driver forces `SNAKEBOARD_THEME=Nord` and opens
+`?mode=dark`). Each take is a folder with a `record.py`; the shared
 driver (`driver.py`) reuses the browser checks' helpers
 (`tests/browser_check.py`), so a take drives the board exactly as the
 tests do. GIFs are published to the [`media`
