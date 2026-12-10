@@ -11,6 +11,9 @@ log, and Run / Stop the workflow. The statuses between runs come from
 `snakemake --summary`; during a run, live events from the logger plugin
 win — the same division the R board uses with its progress file.
 
+![A param change marking count and its downstream outdated, with the
+reason in the details pane, then only count rebuilt](https://raw.githubusercontent.com/Athospd/snakeboard/media/demo/readme.gif)
+
 snakeboard shares its front end with the R board it was built alongside:
 one React Flow widget, two hosts, and a frozen contract between them
 ([`docs/FRONTEND_CONTRACT.md`](docs/FRONTEND_CONTRACT.md); the contract
@@ -117,6 +120,10 @@ shows recent outcomes (errored / stopped / crashed / succeeded).
   mid-run; watch `work` appear in the graph when it finishes.
 - `examples/wildcards-workflow` — 4 samples × 3 conditions; unfold
   `process` into its 12 jobs.
+
+Recorded takes of the board on these workflows live in
+[`demo/`](demo/README.md) (GIFs on the `media` branch), including the
+[walkthrough video](https://github.com/Athospd/snakeboard/blob/media/demo/walkthrough.mp4).
 
 ## Large workflows
 
