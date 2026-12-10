@@ -173,7 +173,7 @@ def widget(config):
             f'<script id="flow_configuration" type="application/json">{json.dumps(config)}</script>'
         ),
         *DEPENDENCIES,
-        style="height: 560px; border: 1px solid #ddd;",
+        style="height: 100%; min-height: 320px; border: 1px solid #ddd;",
     )
 
 
@@ -481,37 +481,76 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
         dark_widget = ui.input_dark_mode(id="dark_mode", mode=initial_mode)
         if dark_only:
             dark_widget = ui.div(dark_widget, style="display: none;")
+        # Layout parity with targetsboard (issue #19): top bar (brand,
+        # theme picker, dark toggle), "Control Panel" sidebar (run
+        # controls, run summary), a workflow bar, then a tab card —
+        # Board (graph + fixed preview sidebar), Problems, Log
+        # (timeline + console), Script. All Shiny/bslib primitives.
+        topbar = ui.div(
+            ui.span("snakeboard", class_="fw-bold"),
+            ui.div(
+                ui.input_select(
+                    "theme_pick", "",
+                    choices=board_themes.theme_choices(), selected=effective,
+                    width="190px"),
+                dark_widget,
+                style="display:flex;gap:8px;align-items:center;"),
+            style="display:flex;justify-content:space-between;"
+                  "align-items:center;width:100%;")
         return ui.page_sidebar(
             ui.sidebar(
                 ui.tags.script(
                     f"window.__sbTheme = {json.dumps(cfg)};"),
-                ui.h5("snakeboard"),
                 ui.input_action_button("run_all", "Run all"),
                 ui.input_action_button("stop", "Stop"),
-                ui.input_action_button("refresh", "Refresh"),
                 ui.hr(),
-                ui.input_select(
-                    "theme_pick", "Theme",
-                    choices=board_themes.theme_choices(), selected=effective),
-                dark_widget,
-                ui.hr(),
-                ui.output_code("info"),
+                ui.output_ui("info"),
                 ui.output_ui("runs_list"),
+                title="Control Panel",
                 width=260,
             ),
-            ui.layout_columns(
-                widget(configuration(
-                    initial, board_events.idle_statuses(initial, initial_errors),
-                    color_mode="dark" if initial_mode == "dark" else "light")),
-                ui.card(ui.card_header("Details / value / problem"), ui.output_ui("preview")),
-                col_widths=(8, 4),
+            ui.div(
+                ui.input_action_button("refresh", "Refresh"),
+                ui.span(str(workflow_dir), class_="text-muted small"),
+                style="display:flex;gap:8px;align-items:center;"
+                      "margin-bottom:8px;"),
+            ui.navset_card_underline(
+                ui.nav_panel(
+                    "Board",
+                    ui.layout_sidebar(
+                        ui.sidebar(
+                            ui.output_ui("preview"),
+                            position="right", width=400,
+                            title="Details / value / problem"),
+                        widget(configuration(
+                            initial,
+                            board_events.idle_statuses(
+                                initial, initial_errors),
+                            color_mode="dark" if initial_mode == "dark"
+                            else "light")),
+                    ),
+                    value="board"),
+                ui.nav_panel(
+                    ui.span("Problems ",
+                            ui.output_text("problems_count", inline=True)),
+                    ui.output_ui("problems"),
+                    value="problems"),
+                ui.nav_panel(
+                    "Log",
+                    ui.output_ui("timeline"),
+                    ui.output_text("replay_clock"),
+                    ui.h6("Console"),
+                    ui.output_ui("run_log"),
+                    value="log"),
+                ui.nav_panel(
+                    "Script",
+                    ui.output_ui("script_view"),
+                    value="script"),
+                id="view_tabs",
+                full_screen=True,
             ),
-            ui.card(
-                ui.card_header("Timeline — last run"),
-                ui.output_ui("timeline"),
-                ui.output_text("replay_clock"),
-            ),
-            title="snakeboard",
+            title=topbar,
+            fillable=True,
             theme=board_themes.shiny_theme(effective),
         )
 
@@ -740,17 +779,93 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                 msg.update({"pattern": pattern, "branches": branches, "more": more})
             await session.send_custom_message("targetsboard:command", msg)
 
-        @render.code
+        @render.ui
         def info():
+            # the run summary (targetsboard's sidebar block): counts
+            # first, then the measured refresh times and focus. The
+            # exact phrases ("run going:", "focused:") are what the
+            # browser checks wait on — keep them.
             s = state()
             _, busy = ticks()
-            return "\n".join([
-                f"workflow:  {workflow_dir}",
+            counts = {}
+            for status, _desc in board_events.idle_statuses(
+                    s, errors()).values():
+                counts[status] = counts.get(status, 0) + 1
+            summary = " · ".join(
+                f"{counts.get(k, 0)} {k}"
+                for k in ("uptodate", "outdated", "running", "errored")
+                if counts.get(k))
+            lines = [
+                f"{summary} · {len(s['rules'])} rules" if summary
+                else f"{len(s['rules'])} rules",
                 f"run going: {busy}",
                 f"rulegraph: {s['timings']['rulegraph']:.1f} s",
                 f"summary:   {s['timings']['summary']:.1f} s",
                 f"focused:   {input.flow_focused_node() if 'flow_focused_node' in input else None}",
-            ])
+            ]
+            return ui.div(*[ui.p(line, class_="small") for line in lines])
+
+        @render.text
+        def problems_count():
+            n = len(errors())
+            return f"({n})" if n else ""
+
+        @render.ui
+        def problems():
+            errs = errors()
+            if not errs:
+                return ui.p("No problems — nothing has errored in the "
+                            "last watched run.")
+            parts = []
+            s = state()
+            for name in sorted(errs):
+                e = errs[name]
+                detail = e.get("detail") or e["job"].get("msg", "")
+                logs = e["job"].get("log", [])
+                parts.append(ui.div(
+                    ui.h6(f"{name} — errored"),
+                    ui.pre(detail[:1000]),
+                    *[ui.p(f"log: {log}") for log in logs],
+                    ui.pre(graph.rerun_command(name, cores=runner.cores)),
+                    ui.tags.button(
+                        "Show details", class_="btn btn-sm btn-outline-secondary",
+                        onclick="Shiny.setInputValue('problem_focus', "
+                                f"'{name}', {{priority: 'event'}})"),
+                    ui.hr()))
+            return ui.div(*parts)
+
+        @reactive.effect
+        @reactive.event(lambda: input.problem_focus()
+                        if "problem_focus" in input else None)
+        def _problem_focused():
+            name = input.problem_focus()
+            if name:
+                pane.set(("details", name))
+                ui.update_navset("view_tabs", selected="board")
+
+        @render.ui
+        def run_log():
+            tail = board_events.console_tail(runner.console_path, limit=20000)
+            return ui.pre(tail or "(no console captured yet — runs the "
+                                  "board starts capture theirs here)")
+
+        @render.ui
+        def script_view():
+            for candidate in ("Snakefile", "snakefile"):
+                path = workflow_dir / candidate
+                if path.exists():
+                    break
+            else:
+                return ui.p("No Snakefile in this folder.")
+            text = path.read_text(encoding="utf-8", errors="replace")
+            parts = [ui.h6(str(path))]
+            if len(text) > 100_000:
+                parts.append(ui.p(
+                    f"Showing first 100000 of {len(text)} characters "
+                    "(truncated)."))
+                text = text[:100_000]
+            parts.append(ui.pre(text))
+            return ui.div(*parts)
 
         def rule_details(name, rule):
             """The focused rule's summary: status, reason, inputs,
@@ -1031,6 +1146,7 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
             replay_at.set(timeline_data()["wall_start"] + pos)
             if "replay_pos" in input:
                 ui.update_slider("replay_pos", value=pos)
+            ui.update_navset("view_tabs", selected="board")
 
         @render.text
         def replay_clock():
