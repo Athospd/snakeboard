@@ -80,7 +80,9 @@ def run_progress(events):
             # a watched retry of a job that errored earlier (#6): the
             # attempt replaces the error, so un-settle it (the retry's
             # finish will count the job done, once)
-            rule = e["rule_name"]
+            rule = e.get("rule_name")
+            if not rule:
+                continue
             err = errors.get(rule)
             if err is not None and _wc_key(err.get("wildcards")) == \
                     _wc_key(e.get("wildcards")):
@@ -101,7 +103,12 @@ def run_progress(events):
                 per_rule[rule]["done"] += 1
         elif ev == "job_error":
             running.discard(e.get("jobid"))
-            rule = e["rule_name"]
+            rule = e.get("rule_name")
+            if not rule:
+                # a group job's error (watched logs): no single rule
+                # owns it, and the detail must not leak to the next error
+                detail = None
+                continue
             per_rule.setdefault(rule, {"total": 1, "done": 0, "errored": 0})
             per_rule[rule]["errored"] += 1
             per_rule[rule]["done"] += 1

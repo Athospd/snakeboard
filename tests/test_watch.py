@@ -202,6 +202,94 @@ class TestLogParser(unittest.TestCase):
                              for e in evs]
         self.assertEqual(strip(ctrl), strip(plain))
 
+    def test_controller_prefixed_first_and_orphans(self):
+        # slitherFlow-shaped controller console: each message whole,
+        # plain+prefixed in either order, plus a prefixed-only line
+        # ("Workflow has started!" has no plain twin) and a plain-only
+        # line — all must fold identical to the plain log
+        messages = [m.rstrip("\n") for m in FULL_LOG.split("\n\n")]
+
+        def console(msgs, copy_first=False):
+            out = []
+            for m in msgs:
+                plain, prefixed = m + "\n", "INFO:snakemake.logging:" + m + "\n"
+                out += [prefixed, plain] if copy_first else [plain, prefixed]
+            return "".join(out)
+
+        plain = self.parse(FULL_LOG)
+        strip = lambda evs: [{k: v for k, v in e.items() if k != "t"}
+                             for e in evs]
+        for first in (False, True):
+            ctrl = logwatch.LogParser().feed(console(messages, first).splitlines())
+            self.assertEqual(strip(ctrl), strip(plain), f"copy_first={first}")
+        orphan = ("INFO:snakemake.logging:Workflow has started!\n"
+                  + console(messages[:3])
+                  + "A plain line that is not copied\n"
+                  + "INFO:snakemake.logging:A prefixed line that is not copied\n"
+                  + console(messages[3:]))
+        ctrl = logwatch.LogParser()
+        evs = ctrl.feed(orphan.splitlines()) + ctrl.finish()
+        self.assertEqual(strip(evs), strip(plain))
+
+    def test_stopped_markers_and_nothing_to_be_done(self):
+        for marker in ("Terminating processes on user request, this might take some time.",
+                       "Cancelling snakemake on user request."):
+            evs = self.parse(f"Building DAG of jobs...\n{marker}\n"
+                             "Complete log(s): x.log\n")
+            ends = [e for e in evs if e["event"] == "run_finished"]
+            self.assertEqual(len(ends), 1, marker)
+            self.assertTrue(ends[0]["stopped"], marker)
+        evs = self.parse("Nothing to be done (all requested files are "
+                         "present and up to date).\nComplete log(s): x.log\n")
+        ends = [e for e in evs if e["event"] == "run_finished"]
+        self.assertEqual(len(ends), 1)
+        self.assertFalse(ends[0]["stopped"])
+
+    def test_checkpoint_block_and_v8_finish(self):
+        text = ("[Fri Dec  4 12:01:22 2026]\ncheckpoint work:\n"
+                "    jobid: 3\n    resources: tmpdir=/tmp\n"
+                "Finished job 3.\n")
+        evs = self.parse(text)
+        infos = [e for e in evs if e["event"] == "job_info"]
+        self.assertEqual([(e["jobid"], e["rule_name"]) for e in infos],
+                         [(3, "work")])
+        fin = [e for e in evs if e["event"] == "job_finished"]
+        self.assertEqual(fin[0]["job_id"], 3)
+
+    def test_group_error_does_not_fold_as_a_rule(self):
+        text = ("[Fri Dec  4 12:02:00 2026]\n"
+                "Error in group 7a8b9c0d:\n"
+                "    message: SLURM-job '4100001' failed\n"
+                "    jobs:\n"
+                "        rule star_align:\n"
+                "            jobid: 2\n"
+                "Shutting down, this might take some time.\n"
+                "Exiting because a job execution failed.\n")
+        evs = self.parse(text)
+        errs = [e for e in evs if e["event"] == "job_error"]
+        self.assertEqual(len(errs), 1)
+        self.assertIsNone(errs[0]["rule_name"])
+        self.assertEqual(errs[0]["group"], "7a8b9c0d")
+        _r, per_rule, errors = board_events.run_progress(evs)
+        self.assertEqual(errors, {})
+        self.assertNotIn("7a8b9c0d", per_rule)
+
+    def test_retry_banner_line(self):
+        text = ("[Fri Dec  4 12:01:22 2026]\nrule align:\n"
+                "    jobid: 5\n    wildcards: s=a\n"
+                "[Fri Dec  4 12:02:00 2026]\nError in rule align:\n"
+                "    message: boom\n    jobid: 5\n"
+                "Trying to restart job 5.\n"
+                "[Fri Dec  4 12:05:00 2026]\n"
+                "Finished jobid: 5 (Rule: align)\n"
+                "Complete log(s): x.log\n")
+        evs = self.parse(text)
+        self.assertIn("job_retried", kinds(evs))
+        _r, per_rule, errors = board_events.run_progress(evs)
+        self.assertEqual(errors, {})
+        self.assertEqual(per_rule["align"]["done"], 1)
+        self.assertEqual(per_rule["align"]["errored"], 0)
+
     def test_incremental_lines(self):
         parser = logwatch.LogParser()
         out = []
@@ -229,30 +317,62 @@ class TestSpecs(unittest.TestCase):
         resolve = logwatch.ssh_resolve_command(t)
         self.assertIn("~/'my pipe'", resolve)       # ~ unquoted, rest quoted
         read = logwatch.ssh_read_command(t, "~/my pipe/run.log", 41)
-        self.assertEqual(read, "tail -c +42 -- ~/'my pipe/run.log'")
+        self.assertEqual(read, "tail -c +42 -F -- ~/'my pipe/run.log'")
 
 
-class FakeSSH:
-    """A runner(script) stand-in: resolve -> the log path; tail ->
-    the bytes from the requested offset; one scripted drop in between."""
-
-    def __init__(self, data: bytes):
-        self.data = data
-        self.calls = []
-        self.drop_next_read = False
-
-    def __call__(self, argv, timeout=30):
-        cmd = argv[-1]
-        self.calls.append(cmd)
-        if cmd.startswith("if [ -f"):
-            return 0, b"/remote/pipe/run.log\n"
-        if cmd.startswith("tail -c +"):
-            if self.drop_next_read:
-                self.drop_next_read = False
-                return 255, b""
-            offset = int(cmd.split("+")[1].split(" ")[0]) - 1
-            return 0, self.data[offset:]
-        raise AssertionError(cmd)
+FAKE_SSH = '''
+import os, shlex, sys, time
+args = sys.argv[1:]
+with open(os.environ["FAKE_SSH_LOG"], "a") as fh:
+    fh.write(" ".join(args) + "\\n")
+i = 0
+while i < len(args):
+    a = args[i]
+    if a == "-G":
+        print("controlpath none")
+        print("controlmaster false")
+        sys.exit(0)
+    if a == "-O":
+        sys.exit(0)
+    if a in ("-o", "-p", "-l", "-i"):
+        i += 2
+        continue
+    if a.startswith("-"):
+        i += 1
+        continue
+    break
+cmd = args[i + 1] if i + 1 < len(args) else ""
+try:
+    parts = shlex.split(cmd)
+except Exception:
+    parts = cmd.split()
+if parts[:2] == ["sh", "-c"]:
+    parts = shlex.split(parts[2])
+if parts and parts[0] == "tail":
+    offset = int(parts[2][1:]) - 1
+    path = parts[-1]
+    data = open(path, "rb").read()
+    out = data[offset:]
+    die_after = os.environ.get("FAKE_DIE_AFTER")
+    marker = os.environ.get("FAKE_DIE_MARKER")
+    if die_after and marker and not os.path.exists(marker):
+        sys.stdout.buffer.write(out[:int(die_after)])
+        sys.stdout.buffer.flush()
+        open(marker, "w").write("x")
+        sys.exit(255)
+    sys.stdout.buffer.write(out)
+    sys.stdout.buffer.flush()
+    pos = len(data)
+    while True:
+        time.sleep(0.05)
+        data = open(path, "rb").read()
+        if len(data) > pos:
+            sys.stdout.buffer.write(data[pos:])
+            sys.stdout.buffer.flush()
+            pos = len(data)
+elif "ls -t" in cmd or "[ -f" in cmd:
+    sys.stdout.write(os.environ["FAKE_LOGFILE"] + "\\n")
+'''
 
 
 class TestFollower(unittest.TestCase):
@@ -321,30 +441,46 @@ class TestFollower(unittest.TestCase):
             self.assertTrue(r2.reset)
             self.assertIn("job_info", kinds(r2.events))
 
-    def test_ssh_drop_and_resume_without_duplicates(self):
-        data = FULL_LOG.encode()
-        fake = FakeSSH(data)
-        target = logwatch.parse_watch_spec("ssh://user@cluster/~/pipe",
-                                           Path("/proj"))
-        f = logwatch.Follower(target, runner=fake)
-        r1 = f.poll_once()
-        self.assertEqual(r1.status, "ended")   # FULL_LOG ends the run
-        first = list(r1.events)
-        fake.drop_next_read = True
-        # more log arrives while the connection is down
-        fake.data = FULL_LOG.encode() + SUCCESS_TAIL.encode()
-        r2 = f.poll_once()
-        self.assertEqual(r2.status, "lost")
-        self.assertEqual(r2.events, [])
-        self.assertGreater(f.backoff, 0)
-        r3 = f.poll_once()
-        self.assertEqual(r3.status, "ended")
-        all_events = first + r3.events
-        infos = [e["jobid"] for e in all_events if e["event"] == "job_info"]
-        self.assertEqual(sorted(infos), sorted(set(infos)))  # no repeats
-        # the tail command resumed at the byte offset, not from 0
-        tails = [c for c in fake.calls if c.startswith("tail")]
-        self.assertIn(f"+{len(data) + 1}", tails[-1])
+    def test_ssh_streaming_drop_and_resume_without_duplicates(self):
+        import sys as _sys
+        import time as _time
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            logfile = td / "run.log"
+            logfile.write_bytes(FULL_LOG.encode())
+            script = td / "fakessh.py"
+            script.write_text(FAKE_SSH, encoding="utf-8")
+            env = {"FAKE_SSH_LOG": str(td / "calls.log"),
+                   "FAKE_LOGFILE": str(logfile),
+                   "FAKE_DIE_AFTER": "300",
+                   "FAKE_DIE_MARKER": str(td / "died")}
+            target = logwatch.parse_watch_spec(
+                "ssh://user@cluster/~/pipe", td)
+            events, saw_lost = [], False
+            with mock.patch.dict("os.environ", env):
+                f = logwatch.Follower(
+                    target, ssh_cmd=[_sys.executable, str(script)])
+                try:
+                    deadline = _time.time() + 60
+                    while _time.time() < deadline:
+                        r = f.poll_once()
+                        events += r.events
+                        saw_lost = saw_lost or r.status == "lost"
+                        if r.status == "ended" and not r.events:
+                            break
+                        _time.sleep(0.05)
+                finally:
+                    f.close()
+            self.assertTrue(saw_lost, "the drop surfaced as lost")
+            strip = lambda evs: [{k: v for k, v in e.items() if k != "t"}
+                                 for e in evs]
+            plain = logwatch.LogParser().feed(FULL_LOG.splitlines())
+            self.assertEqual(strip(events), strip(plain))
+            calls = (td / "calls.log").read_text(encoding="utf-8")
+            self.assertGreaterEqual(calls.count("tail -c"), 2,
+                                    "tail restarted after the drop")
 
 
 if __name__ == "__main__":
