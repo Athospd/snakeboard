@@ -155,14 +155,19 @@ snakeboard watch --project path/to/pipeline --log ssh://user@cluster:2222/path/t
 
 `--project` is your local copy of the pipeline (its Snakefile gives
 the graph, rule code and details); it defaults to the current folder.
-SSH uses your own `ssh` — keys, agent and `~/.ssh/config` included.
-Joining mid-run works (the log so far is read first, then followed),
-and a dropped SSH connection shows as “connection lost —
-reconnecting…” in the sidebar and resumes from where it left off,
-without double-counting jobs. Controller-job console logs, whose
-every message is repeated with an `INFO:snakemake.logging:` prefix,
-are de-duplicated. The watched run is recorded in the sidebar's Runs
-list marked as a watch, like a board-started run.
+SSH uses your own `ssh` — keys, agent and `~/.ssh/config` included —
+over one shared connection (the first command may prompt for a
+password or two-factor code in the board's terminal, once), so the
+log streams continuously rather than being re-polled. On Windows,
+whose ssh cannot share connections, each reconnect logs in afresh,
+so set up a key or agent first there. Joining mid-run works (the log
+so far is read first, then followed), and a dropped SSH connection
+shows as “connection lost — reconnecting…” in the sidebar and
+resumes from where it left off, without double-counting jobs.
+Controller-job console logs, whose every message is repeated with an
+`INFO:snakemake.logging:` prefix in either order, are de-duplicated.
+The watched run is recorded in the sidebar's Runs list marked as a
+watch, like a board-started run.
 
 ## Examples
 

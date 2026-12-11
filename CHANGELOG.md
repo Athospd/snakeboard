@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Watch alignment with slitherFlow's `live` (#32): SSH watching now
+  streams over one persistent shared connection (`tail -F` reader
+  thread, ControlMaster where supported, per-command login on
+  Windows, at most one interactive password/2FA prompt) instead of a
+  fresh ssh per poll; the log parser gains the stronger
+  controller-copy dedupe (either copy may come first; orphan lines
+  are released as themselves), checkpoint blocks, group errors,
+  Snakemake 8 finishes, the retry banner, real stopped-run markers
+  (`Terminating processes on user request`), `Nothing to be done`
+  endings, and SLURM run/submission lines emitted for future
+  scheduler work (#7). Local watching is unchanged.
 - Remote watch mode (#6): `snakeboard watch --log latest|<file>|<dir>|ssh://[user@]host[:port]/<path>`
   mirrors a run started elsewhere — another terminal, a cluster login
   node, a controller job — live and read-only, from its Snakemake log,
