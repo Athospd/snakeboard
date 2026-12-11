@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- README: slitherFlow credited under a new Related projects section
+  (its `live` mode inspired watch mode, #6/#32).
 - Watch alignment with slitherFlow's `live` (#32): SSH watching now
   streams over one persistent shared connection (`tail -F` reader
   thread, ControlMaster where supported, per-command login on

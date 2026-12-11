@@ -352,6 +352,19 @@ install chromium`, then `python tests/browser_check.py`. CI runs all of it.
 What remains for a full port, step by step, is in
 [`docs/PORTING_PLAN.md`](docs/PORTING_PLAN.md).
 
+## Related projects
+
+- [slitherFlow](https://github.com/mikemartinez99/slitherFlow) — draws
+  a Snakemake pipeline as a subway-style map from a YAML spec. Its
+  `live` mode, which follows a run on the map from its Snakemake log
+  (locally or over SSH), inspired snakeboard's
+  [watch mode](#watching-a-run-you-didnt-start) — log parsing,
+  controller-log de-duplication and the shared-SSH streaming design
+  all follow its approach (see
+  [mikemartinez99/slitherFlow#17](https://github.com/mikemartinez99/slitherFlow/pull/17)).
+- [targetsboard](https://github.com/Athospd/targetsboard) — the R
+  board this project ports, sharing its frozen React Flow front end.
+
 ## License
 
 MIT. The front-end bundle in `src/snakeboard/www/` is vendored from the
