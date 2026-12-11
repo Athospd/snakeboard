@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Bug fix: at narrow window widths the preview sidebar painted over
+  the canvas (title over the widget buttons, Legend over pane text).
+  bslib's default `--bslib-page-main-min-width: 576px` kept the canvas
+  column from shrinking under a fixed-width sidebar; the sidebar is
+  now `width="40%"` (as targetsboard's) with `open="always"`, the
+  variable is set to `0px`, and sidebar/main may shrink (min-width: 0)
+  — the canvas now sits beside the pane at every width (#29).
 - Value pane parity with targetsboard (#23): the preview is now a
   full-screen-able card with a header (rule name, facts row — kind,
   total size, built time — branch picker for pattern rules with
