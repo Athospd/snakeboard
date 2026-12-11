@@ -50,6 +50,12 @@ def main():
         t.hold(2.2)
         t.home()
 
+        # the Command tab: the code that built this output, recorded
+        t.click('#preview_tabs a[data-value="sb_cmd"]', dur=0.4)
+        t.hold(0.4)
+        _frame_pane(t, hold=2.0, max_h=560)
+        t.click('#preview_tabs a[data-value="sb_out_0"]', dur=0.4)
+
         t.dblclick_until("nested_json", "dict · 2 keys")
         # expand the JSON tree (it renders collapsed), tag its tail and
         # scroll it into the framing

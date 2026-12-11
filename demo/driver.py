@@ -50,12 +50,13 @@ def _smooth(f):
 class Take:
     """One recording: board server + page + screencast + event log."""
 
-    def __init__(self, name, workflow=None, n_rules=6):
+    def __init__(self, name, workflow=None, n_rules=6, watch=False):
         self.name = name
         self.build = DEMO / name / "build"
         self.frames = self.build / "frames"
         self.workflow_src = Path(workflow) if workflow else ROOT / "examples" / "workflow"
         self.n_rules = n_rules
+        self.watch = watch          # serve in read-only watch mode (#6)
         self.events = []
         self.cursor = []
         self.pos = (1100.0, 640.0)          # gif-take.R's resting place
@@ -80,7 +81,10 @@ class Take:
         self.wf = bc.fresh_workflow(td / "workflow") \
             if self.workflow_src == ROOT / "examples" / "workflow" else \
             self._copy(self.workflow_src, td / "workflow")
-        self.server = bc.BoardServer(self.wf, td / "server.log")
+        self.server = bc.BoardServer(
+            self.wf, td / "server.log",
+            argv=["watch", "--project", "{workflow}", "--log", "latest",
+                  "--port", "{port}"] if self.watch else None)
         self.server.wait_ready()
         self._pw = sync_playwright().start()
         self.browser = self._pw.chromium.launch(

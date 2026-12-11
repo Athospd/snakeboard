@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Docs: new article "Watching a run you didn't start" for watch mode
+  (#6/#32), registered in the Basics section; its GIF is a new
+  `watching` demo take (a watch-mode board joining an externally
+  started run mid-flight). All demo GIFs re-recorded on the fixed
+  UI (sidebar #29, value card #23) and republished to `media`;
+  `running.qmd` no longer claims external runs are summary-only (#35).
 - README: slitherFlow credited under a new Related projects section
   (its `live` mode inspired watch mode, #6/#32).
 - Watch alignment with slitherFlow's `live` (#32): SSH watching now
