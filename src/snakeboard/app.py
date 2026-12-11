@@ -70,6 +70,8 @@ CHROME_CSS = """
 }
 .tb-address .btn { white-space: nowrap; }
 .tb-board-pane .card-body { padding: 0; }
+:root { --bslib-page-main-min-width: 0px; }
+.bslib-sidebar-layout .sidebar { min-width: 0; }
 .tb-branch-picker .form-group { margin-bottom: 0; }
 .tb-branch-picker .control-label, .tb-branch-picker .form-label {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -667,14 +669,28 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                                     ui.output_ui("preview_note"),
                                     ui.output_ui("preview_card"),
                                     id="preview"),
-                                position="right", width=400,
+                                # open="always" + width="40%" (as
+                                # targetsboard's preview pane): the fixed
+                                # pane stays in the layout grid at every
+                                # width — a fixed pixel width squeezed the
+                                # canvas column below its content width on
+                                # narrower windows and the widget painted
+                                # over the pane (#29)
+                                position="right", width="40%",
+                                open="always",
                                 title="Details / value / problem"),
-                            widget(configuration(
-                                initial,
-                                board_events.idle_statuses(
-                                    initial, initial_errors),
-                                color_mode="dark" if initial_mode == "dark"
-                                else "light")),
+                            # min-width: 0 lets the canvas grid column
+                            # actually shrink (grid items otherwise refuse
+                            # to go below the widget's content width) (#29)
+                            ui.div(
+                                widget(configuration(
+                                    initial,
+                                    board_events.idle_statuses(
+                                        initial, initial_errors),
+                                    color_mode="dark" if initial_mode == "dark"
+                                    else "light")),
+                                style="min-width: 0; height: 100%; "
+                                      "overflow: hidden;"),
                             class_="p-0"),
                         padding=0, class_="tb-board-pane"),
                     value="board"),

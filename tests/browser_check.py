@@ -931,6 +931,29 @@ def scenario_i(browser, shots):
                   f"preview sits right of a fill-height graph, got {geo}", page)
             say("  graph fills, preview beside it:", geo)
 
+            # narrow window (#29): the canvas column must shrink beside
+            # the sidebar, not paint underneath it (bslib's default
+            # --bslib-page-main-min-width: 576px forced the overflow)
+            page.set_viewport_size({"width": 900, "height": 800})
+            page.wait_for_timeout(1200)
+            narrow = page.evaluate("""(() => {
+              const main = document.querySelector(
+                '.bslib-sidebar-layout.sidebar-right > .main');
+              const sb = document.querySelector(
+                '.bslib-sidebar-layout.sidebar-right > .sidebar');
+              const m = main.getBoundingClientRect();
+              const s = sb.getBoundingClientRect();
+              return {main_right: m.right, sb_left: s.left,
+                      sb_right: s.right, vw: window.innerWidth};
+            })()""")
+            check(narrow["main_right"] <= narrow["sb_left"] + 2
+                  and narrow["sb_right"] <= narrow["vw"] + 1,
+                  f"at 900px the canvas ends where the sidebar begins, "
+                  f"got {narrow}", page)
+            say("  900px: canvas and sidebar side by side, no overlap")
+            page.set_viewport_size({"width": 1440, "height": 800})
+            page.wait_for_timeout(800)
+
             page.click("#run_all")
             wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
                            ".classList.contains('react-flow__node-errored')",
