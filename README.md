@@ -22,7 +22,7 @@ decision is ADR 0006 in
 This package was promoted from a throwaway spike that proved the shape
 (the shared widget running unchanged under Shiny for Python).
 
-**Early stage (0.1.0).**
+**Early stage (0.1.2).**
 
 ## Installation
 
@@ -314,7 +314,7 @@ contract in [`docs/FRONTEND_CONTRACT.md`](docs/FRONTEND_CONTRACT.md),
 including the vendored bundle's provenance. Refreshing the bundle is
 `python tools/vendor_frontend.py ...` (see that page).
 
-## Known limits (0.1.0)
+## Known limits (0.1.2)
 
 Inherited from the spike, deliberately:
 

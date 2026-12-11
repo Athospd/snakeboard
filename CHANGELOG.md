@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.1.2] - 2026-12-11
+
 - Docs: new article "Watching a run you didn't start" for watch mode
   (#6/#32), registered in the Basics section; its GIF is a new
   `watching` demo take (a watch-mode board joining an externally
