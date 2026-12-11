@@ -29,6 +29,7 @@ user_guide:
       - get-started.qmd
       - coming-from-the-cli.qmd
       - running.qmd
+      - watching-a-run.qmd
       - looking-at-outputs.qmd
       - when-a-job-fails.qmd
       - large-graph.qmd

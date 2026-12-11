@@ -21,6 +21,7 @@ take opens on its own subject instead of an empty board.
 | `why-it-reruns/` | `why-it-reruns.gif` | Opens on `count`'s up-to-date details (no reason); the param change on a code card; then the specific sentences — "before: 2 now: 3" for `count`, "input files updated by another job" downstream for `table`. Ends reading reasons |
 | `running/` | `running.gif` | Staged mid-run: recording starts with `slow` live; zoom it while branches count up, Stop kills the run (lock freed), Run all again restarts live and completes |
 | `looking-at-outputs/` | `looking-at-outputs.gif` | Staged fully built on `preview-gallery`; the camera lives on the preview pane: an interactive table, an embedded plot, an expanded JSON tree, a scripted HTML report page in its sandbox, and a pickle summary |
+| `watching/` | `watching.gif` | Watch mode (#6): a read-only board joins a plain `snakemake` run (started from the take's subprocess, no logger) mid-flight via `--log latest` and mirrors it live to the failure — the "Watching a run you didn't start" article's GIF |
 | `walkthrough/` | `walkthrough.mp4` (+ captionless `.gif`) | The full tour as one captioned video: run all (sped up), the failed rule's problem pane, a table preview framed on its iframe, unfold a rule into its jobs, a param change on a code card, single-rule rebuild |
 
 GIFs are published to the [`media`

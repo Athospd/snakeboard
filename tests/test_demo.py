@@ -126,7 +126,7 @@ class TestDemoHarness(unittest.TestCase):
 
     def test_takes_exist_and_parse(self):
         for take in ("readme", "when-a-job-fails", "looking-at-outputs",
-                     "why-it-reruns", "running", "walkthrough"):
+                     "why-it-reruns", "running", "walkthrough", "watching"):
             record = ROOT / "demo" / take / "record.py"
             self.assertTrue(record.exists(), take)
             source = record.read_text(encoding="utf-8")

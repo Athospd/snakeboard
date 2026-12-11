@@ -3,9 +3,10 @@ title: "Running your pipeline"
 ---
 
 **Run all** and **Stop** live in the sidebar; Stop kills the whole job
-tree and unlocks, so the next run starts cleanly. Runs started from
-anywhere else (a plain `snakemake` invocation in a console) are mirrored
-at summary granularity as their outputs land.
+tree and unlocks, so the next run starts cleanly. Runs started
+anywhere else can be mirrored live and read-only with
+[watch mode](watching-a-run.qmd); without it, their outputs landing
+locally still update statuses at summary granularity.
 
 ![Run all watched live, stopped mid-run, and run again to completion](https://raw.githubusercontent.com/Athospd/snakeboard/media/demo/running.gif)
 

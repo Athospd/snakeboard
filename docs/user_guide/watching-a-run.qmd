@@ -1,0 +1,71 @@
+---
+title: "Watching a run you didn't start"
+---
+
+The board normally starts runs itself, with its logger plugin attached.
+But plenty of runs start somewhere else — a plain `snakemake` in another
+terminal, a job on a cluster login node, a controller job nobody is
+watching. **Watch mode** mirrors such a run live, read-only, from its
+Snakemake log alone: no logger plugin needs to be on that run, and the
+run never knows the board exists.
+
+![A watch-mode board joining a Snakemake run mid-flight and mirroring it live to its failure](https://raw.githubusercontent.com/Athospd/snakeboard/media/demo/watching.gif)
+
+## On this computer
+
+```sh
+snakeboard watch --log latest
+```
+
+`latest` follows the newest `.snakemake/log/*.snakemake.log` in the
+project. A log file path works too — including a controller job's
+captured console, whose every message appears twice (once plain, once
+with an `INFO:snakemake.logging:` prefix); the duplicates are dropped
+whichever copy comes first.
+
+You can start `watch` before the run, while it is under way (the log so
+far is read first, then followed), or after it finished. Jobs tick from
+running to done on the graph as the log records them, failures land in
+the Problems tab with their exception and log, and when the run ends it
+is recorded in the sidebar's **Runs** list like a board-started run.
+Start the next run in that project and the watcher rolls over to its
+log on its own.
+
+## On a cluster, over SSH
+
+```sh
+snakeboard watch --project path/to/pipeline --log ssh://cluster/~/my-pipeline
+snakeboard watch --project path/to/pipeline --log ssh://user@cluster:2222/path/to/run.log
+```
+
+After `ssh://[user@]host[:port]/` comes a log file or a pipeline
+folder (its newest log is followed); `~/` paths are expanded on the
+remote. SSH uses your own `ssh` — keys, agent and `~/.ssh/config`
+included — over one shared connection, so a password or two-factor
+prompt comes once, in the board's terminal, and the log then streams
+continuously. On Windows, whose ssh cannot share a connection, each
+reconnect logs in on its own: set up a key or agent first there. If the
+connection drops, the sidebar says “connection lost — reconnecting…”
+and following resumes from the byte where it left off, without
+double-counting jobs.
+
+## What watch mode guarantees
+
+- **Read-only.** Run all, Stop and the node actions are disabled (with
+  a tooltip saying why), the server-side handlers refuse them too, and
+  nothing is written to the remote project — or to your local copy,
+  beyond the board's own state under `.snakeboard/`.
+- **`--project` is your local copy of the pipeline.** Its Snakefile
+  provides the graph, rule code and details; it defaults to the folder
+  you launch from. Statuses during the run come from the log; when it
+  ends they settle from the log's own fold (your laptop may not have
+  the remote outputs, so don't expect the local summary to agree).
+- **Queued is not distinguished from running.** The log says a job
+  started, not whether the scheduler is still queueing it; scheduler-
+  aware state (queued vs running, queue reasons) is separate future
+  work that will ride on this same log channel.
+
+Watch mode's log following — parsing, controller de-duplication and
+the shared-SSH streaming design — follows the approach of
+[slitherFlow](https://github.com/mikemartinez99/slitherFlow)'s `live`
+mode; see the README's Related projects.
