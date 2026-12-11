@@ -25,6 +25,7 @@ from faicons import icon_svg
 
 from . import events as board_events
 from . import graph
+from . import logwatch as board_logwatch
 from . import previews
 from . import recorder
 from . import themes as board_themes
@@ -558,10 +559,14 @@ def _read_lines(paths, workflow_dir):
 
 # ---- The app --------------------------------------------------------------------------------
 def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
-               extra_args=(), theme=None):
+               extra_args=(), theme=None, watch_log=None):
     """`theme`: a board theme name (snakeboard/themes.py) forcing the
     starting theme over the browser-remembered pick; or $SNAKEBOARD_THEME.
-    Unknown names are an error here, at startup, not in the page."""
+    Unknown names are an error here, at startup, not in the page.
+
+    `watch_log`: a logwatch spec (`latest`, a log file/dir, or
+    `ssh://...`, see logwatch.parse_watch_spec) — read-only mode
+    mirroring a run started elsewhere from its log (#6)."""
     forced_theme = theme or os.environ.get("SNAKEBOARD_THEME") or None
     if forced_theme:
         board_themes.check_theme(forced_theme)
@@ -573,6 +578,33 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
     runs_path = events_path.parent / "runs.jsonl"
     initial_records = recorder.read_records(runs_path)
     initial_errors = recorder.last_errors(initial_records)
+
+    # read-only watch mode (#6): a follower thread turns the watched
+    # log into the same event shapes the logger plugin writes, into
+    # this board's own events/console files; everything downstream
+    # (ticks, follow_run, the folds) then works unchanged, with the
+    # mutating controls disabled below
+    watch_follower = None
+    if watch_log is not None:
+        target = board_logwatch.parse_watch_spec(watch_log, workflow_dir)
+        events_path.parent.mkdir(parents=True, exist_ok=True)
+        events_path.write_text("", encoding="utf-8")
+        runner.console_path.write_bytes(b"")
+        watch_follower = board_logwatch.Follower(target)
+
+        def _emit_watch(result):
+            if result.reset:
+                events_path.write_text("", encoding="utf-8")
+                runner.console_path.write_bytes(b"")
+            if result.events:
+                with open(events_path, "a", encoding="utf-8") as f:
+                    for e in result.events:
+                        f.write(json.dumps(e, default=str) + "\n")
+            if result.raw:
+                with open(runner.console_path, "a", encoding="utf-8") as f:
+                    f.write(result.raw)
+
+        board_logwatch.start_thread(watch_follower, _emit_watch)
 
     def app_ui(request):
         # Per-request UI: the effective theme (forced > ?theme= pick >
@@ -626,10 +658,16 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
             ui.sidebar(
                 ui.tags.script(
                     f"window.__sbTheme = {json.dumps(cfg)};"),
-                ui.input_action_button("run_all", "Run all",
-                                       icon=icon_svg("play")),
-                ui.input_action_button("stop", "Stop",
-                                       icon=icon_svg("stop")),
+                ui.input_action_button(
+                    "run_all", "Run all", icon=icon_svg("play"),
+                    disabled=watch_log is not None,
+                    title="Read-only: watching a run started elsewhere"
+                    if watch_log is not None else None),
+                ui.input_action_button(
+                    "stop", "Stop", icon=icon_svg("stop"),
+                    disabled=watch_log is not None,
+                    title="Read-only: watching a run started elsewhere"
+                    if watch_log is not None else None),
                 ui.hr(),
                 ui.output_ui("info"),
                 ui.output_ui("runs_list"),
@@ -733,6 +771,7 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
         # 1-based job position; tab_mem = the last picked preview tab
         branch_sel = reactive.value(None)
         tab_mem = reactive.value(None)
+        watch_status = reactive.value(None)
 
         # the theme this session resolved to (same precedence as the
         # UI callable), and the widget's colour mode from Shiny's
@@ -855,7 +894,31 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
         @reactive.poll(lambda: (events_path.stat().st_mtime if events_path.exists() else 0,
                                 runner.busy), 0.5)
         def ticks():
-            return board_events.read_events(events_path), runner.busy
+            events = board_events.read_events(events_path)
+            busy = runner.busy
+            if watch_follower is not None:
+                # a watched run is "busy" between its first event and
+                # its run_finished, exactly like a board-started run
+                active = False
+                for e in events:
+                    if e.get("event") in ("workflow_started", "run_info",
+                                          "job_info"):
+                        active = True
+                    elif e.get("event") == "run_finished":
+                        active = False
+                busy = busy or active
+            return events, busy
+
+        @reactive.effect
+        def _watch_status_poll():
+            # the follower's status, mirrored reactively (an effect,
+            # not the ticks poll: setting a reactive from inside a
+            # calculation corrupts Shiny's output progress state)
+            if watch_follower is None:
+                return
+            reactive.invalidate_later(1.0)
+            if watch_follower.status != watch_status():
+                watch_status.set(watch_follower.status)
 
         async def send_statuses(statuses, branches=None):
             msg = {"id": "flow", "nodes": [{"id": k, "type": board_events.node_type(v[0]),
@@ -936,6 +999,38 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                     checkpoint_seen.update(finished)
                     await redraw()
                     await send_statuses(statuses, branches=branch_payload)
+            elif was_busy() and watch_follower is not None \
+                    and (per_rule or errs):
+                # a watched run just ended (#6): record it and settle
+                # statuses from the log fold — the local graph does not
+                # know the remote run's outputs, so no redraw here.
+                # (per_rule empty = the decoy-log rollover at startup:
+                # no real run was watched, so no record.)
+                errors.set(errs)
+                ended_at = datetime.now(timezone.utc).isoformat()
+                finished = [e for e in events
+                            if e.get("event") == "run_finished"]
+                stopped = bool(finished and finished[-1].get("stopped"))
+                first_t = next((e.get("t") for e in events if e.get("t")),
+                               None)
+                started_at = (datetime.fromtimestamp(first_t, timezone.utc)
+                              .isoformat() if first_t else ended_at)
+                record = recorder.build_record(
+                    started_at, ended_at, per_rule, errs, stopped=stopped,
+                    exit_code=None if stopped else (1 if errs else 0),
+                    trigger="watch")
+                recorder.append_record(runs_path, record)
+                runs.set(recorder.read_records(runs_path))
+                final = {}
+                for name in s["rules"]:
+                    if name in errs:
+                        final[name] = ("errored", "")
+                    elif per_rule.get(name, {}).get("total") and \
+                            per_rule[name]["done"] >= per_rule[name]["total"]:
+                        final[name] = ("uptodate", "")
+                    else:
+                        final[name] = ("outdated", "")
+                await send_statuses(final, branches={})
             elif was_busy():  # the run just ended: record it, re-read --summary, keep its errors
                 errors.set(errs)
                 ended_at = datetime.now(timezone.utc).isoformat()
@@ -955,12 +1050,14 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
         @reactive.effect
         @reactive.event(input.run_all)
         def _run():
-            runner.start()
+            if watch_follower is None:      # read-only in watch mode (#6)
+                runner.start()
 
         @reactive.effect
         @reactive.event(input.stop)
         def _stop():
-            runner.stop()
+            if watch_follower is None:
+                runner.stop()
 
         @reactive.effect
         @reactive.event(input.refresh)
@@ -981,6 +1078,9 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                 target = payload.get("node")
                 unfolded.set(None if unfolded() == target else target)
                 return
+            if watch_follower is not None and action in (
+                    "run", "invalidate", "unlock"):
+                return                      # read-only in watch mode (#6)
             nodes = payload.get("nodes") or (
                 [payload["node"]] if payload.get("node") else [])
             nodes = [n for n in nodes if n in state()["rules"]]
@@ -1049,6 +1149,14 @@ def create_app(workflow_dir=None, events_path=None, cores=2, via_api=True,
                 f"summary:   {s['timings']['summary']:.1f} s",
                 f"focused:   {input.flow_focused_node() if 'flow_focused_node' in input else None}",
             ]
+            if watch_follower is not None:
+                text = {
+                    "waiting": "waiting for the log to appear…",
+                    "following": f"following {watch_follower.display}",
+                    "lost": "connection lost — reconnecting…",
+                    "ended": "run finished — watching for the next log",
+                }.get(watch_status(), "…")
+                lines.append(f"watch: {text}")
             return ui.div(*[ui.p(line, class_="small") for line in lines])
 
         @render.ui

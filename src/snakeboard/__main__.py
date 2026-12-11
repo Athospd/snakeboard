@@ -37,12 +37,65 @@ def _state_main(argv):
     return 0
 
 
+def _watch_main(argv):
+    """`snakeboard watch [--project DIR] [--log SPEC]`: a read-only
+    board mirroring a run started elsewhere, from its Snakemake log
+    (see snakeboard/logwatch.py, issue #6)."""
+    parser = argparse.ArgumentParser(
+        prog="snakeboard watch",
+        description="Watch a run you didn't start, read-only, from "
+                    "its Snakemake log — locally or over ssh.")
+    parser.add_argument("--project", "--workflow", dest="project",
+                        default=None,
+                        help="local project folder for the graph "
+                             "(default: current folder)")
+    parser.add_argument("--log", default="latest",
+                        help="what to follow: 'latest' (newest "
+                             ".snakemake/log/*.snakemake.log in the "
+                             "project), a log file or pipeline folder, "
+                             "or ssh://[user@]host[:port]/path (file or "
+                             "folder) (default: latest)")
+    parser.add_argument("--theme", default=None,
+                        help="board theme to start with (overrides the "
+                             "browser-remembered pick)")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765,
+                        help="port to serve on (default: 8765)")
+    args = parser.parse_args(argv)
+
+    import atexit
+    from pathlib import Path as _Path
+
+    from . import state as _state
+    from .app import create_app, default_workflow
+
+    project = args.project or "."
+    try:
+        app = create_app(workflow_dir=project, watch_log=args.log,
+                         theme=args.theme)
+    except ValueError as e:
+        parser.error(str(e))
+    workflow_dir = _Path(project)
+    url = f"http://{args.host}:{args.port}"
+    print(f"watching {args.log} — read-only board at {url} "
+          "(Ctrl+C to stop)", flush=True)
+    try:
+        _state.write_board_file(workflow_dir, url, args.host, args.port)
+        atexit.register(_state.remove_board_file, workflow_dir)
+    except OSError:
+        pass
+    app.run(host=args.host, port=args.port)
+    return 0
+
+
 def main(argv=None):
     import sys
 
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "state":
         return _state_main(argv[1:])
+    if argv and argv[0] == "watch":
+        return _watch_main(argv[1:])
     parser = argparse.ArgumentParser(
         prog="snakeboard",
         description="A board for a Snakemake pipeline, in your browser.")
