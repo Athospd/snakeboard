@@ -67,9 +67,28 @@ def run_progress(events):
     for e in events:
         ev = e.get("event")
         if ev == "run_info":
+            # stats seed (and may re-seed, from a watched log mid-run):
+            # update totals without resetting done/errored counts
             for rule, n in e.get("stats", {}).items():
-                if rule not in ("total", "all"):
+                if rule in ("total", "all"):
+                    continue
+                if rule in per_rule:
+                    per_rule[rule]["total"] = n
+                else:
                     per_rule[rule] = {"total": n, "done": 0, "errored": 0}
+        elif ev == "job_retried":
+            # a watched retry of a job that errored earlier (#6): the
+            # attempt replaces the error, so un-settle it (the retry's
+            # finish will count the job done, once)
+            rule = e["rule_name"]
+            err = errors.get(rule)
+            if err is not None and _wc_key(err.get("wildcards")) == \
+                    _wc_key(e.get("wildcards")):
+                del errors[rule]
+                per_rule.setdefault(rule, {"total": 1, "done": 0,
+                                           "errored": 0})
+                per_rule[rule]["errored"] -= 1
+                per_rule[rule]["done"] -= 1
         elif ev == "job_info":
             rule_of[e["jobid"]] = e["rule_name"]
             wc_of[e["jobid"]] = e.get("wildcards") or {}
@@ -122,6 +141,8 @@ def job_statuses(events):
                 e.get("rule_name"), _wc_key(e.get("wildcards")))
             if key[0]:
                 out[key] = "errored"
+        elif ev == "job_retried" and e.get("rule_name"):
+            out[(e["rule_name"], _wc_key(e.get("wildcards")))] = "running"
     return out
 
 

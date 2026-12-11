@@ -24,6 +24,8 @@ throwaway copy of the example workflow, and drives Chromium through:
   J. value pane parity (issue #23): card header (facts, copy chip,
      full-screen), per-output tabs + Command/Settings, tab memory,
      branch picker, and a reasons-only edit not rebuilding the value
+  K. watch mode (issue #6): a read-only board mirrors a run started
+     externally (plain `snakemake`, no logger plugin) from its log
 
 Run it from a checkout (Playwright + a Chromium build are the only
 extras; CI installs them):
@@ -97,18 +99,24 @@ def free_port() -> int:
 
 
 class BoardServer:
-    """`python -m snakeboard` on a temp workflow, from this checkout."""
+    """`python -m snakeboard` on a temp workflow, from this checkout.
 
-    def __init__(self, workflow: Path, log_path: Path):
+    `argv` overrides the CLI tail (with {port}/{workflow} placeholders),
+    for subcommands like `watch` (scenario K)."""
+
+    def __init__(self, workflow: Path, log_path: Path, argv=None):
         self.port = free_port()
         self.url = f"http://127.0.0.1:{self.port}"
         env = dict(os.environ)
         src = str(ROOT / "src")
         env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         self._log = open(log_path, "ab")
+        if argv is None:
+            argv = ["--workflow", "{workflow}", "--port", "{port}"]
+        argv = [a.replace("{workflow}", str(workflow))
+                .replace("{port}", str(self.port)) for a in argv]
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "snakeboard", "--workflow", str(workflow),
-             "--port", str(self.port)],
+            [sys.executable, "-m", "snakeboard", *argv],
             cwd=str(ROOT), env=env, stdout=self._log, stderr=subprocess.STDOUT)
 
     def wait_ready(self, timeout=90):
@@ -117,7 +125,10 @@ class BoardServer:
             if self.process.poll() is not None:
                 raise AssertionError(f"board exited early (rc={self.process.returncode})")
             try:
-                with urllib.request.urlopen(self.url + "/", timeout=5) as r:
+                # generous per-attempt timeout: a cold theme compile on
+                # the first request can take longer than a quick probe
+                # (and aborting it mid-compile restarts it every time)
+                with urllib.request.urlopen(self.url + "/", timeout=20) as r:
                     if r.status == 200:
                         return
             except (urllib.error.URLError, OSError):
@@ -1079,10 +1090,11 @@ rule multi:
             page.locator('#preview_tabs a[data-value="sb_set"]').click()
             dblclick_until(page, "count", "wildcards:",
                            "count opens on the remembered Settings tab")
-            set_active = page.evaluate(
-                "document.querySelector('#preview_tabs a[data-value=\"sb_set\"]')"
-                ".classList.contains('active')")
-            check(set_active, "the last-picked tab is remembered", page)
+            wait_for(page, "(() => { const a = document.querySelector("
+                           "'#preview_tabs a[data-value=\"sb_set\"]');"
+                           " return !!a && a.classList.contains('active'); })()",
+                     "the remembered Settings tab is the active one",
+                     timeout=20)
             say("  tab memory across rules")
 
             # branch picker: All -> job 1 -> job 2 -> job 1 -> All
@@ -1138,6 +1150,64 @@ rule multi:
     say("J. PASS")
 
 
+def scenario_k(browser, shots):
+    say("K. watch mode (#6): read-only board mirrors an externally "
+        "started run from its log")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        wf = fresh_workflow(Path(td) / "workflow")
+        server = BoardServer(
+            wf, Path(td) / "server.log",
+            argv=["watch", "--project", "{workflow}", "--log", "latest",
+                  "--port", "{port}"])
+        page = None
+        proc = None
+        try:
+            server.wait_ready()
+            page = open_board(browser, server, shots)
+            disabled = page.evaluate(
+                "document.getElementById('run_all').disabled"
+                " && document.getElementById('stop').disabled")
+            check(disabled, "Run all/Stop are disabled in watch mode",
+                  page)
+            say("  board is read-only")
+
+            # the run starts elsewhere: plain snakemake, no logger
+            out_log = open(Path(td) / "external-run.log", "wb")
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "snakemake", "--cores", "2"],
+                cwd=wf, stdout=out_log, stderr=subprocess.STDOUT)
+
+            wait_for(page, f"document.querySelector(\"{node('forecast')}\")"
+                           ".classList.contains('react-flow__node-errored')",
+                     "the watched run's failure reaches the board",
+                     timeout=300)
+            say("  forecast errored on the board, watched live")
+            wait_for(page, "document.getElementById('info').innerText"
+                           ".includes('run going: False')",
+                     "the watched run settles", timeout=180)
+            proc.wait(timeout=60)
+            out_log.close()
+            check(statuses(page).get("count") == "uptodate",
+                  "count settles uptodate from the log fold", page)
+            info = page.inner_text("#info")
+            check("watch:" in info, f"the info line names the watch: {info!r}",
+                  page)
+            wait_for(page, "document.querySelector('a[data-value=\"problems\"] "
+                           ".badge')?.textContent === '1'",
+                     "the watched failure lands in Problems", timeout=30)
+            say("  watched run recorded; Problems badge shows 1")
+            shot(page, "k1-watched-run.png")
+            check_console_clean(page, "K")
+            page.close()
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+            if page is not None:
+                page.close()
+            server.stop()
+    say("K. PASS")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--shots", default=None, help="folder for step screenshots")
@@ -1159,6 +1229,7 @@ def main(argv=None):
             scenario_h(browser, shots)
             scenario_i(browser, shots)
             scenario_j(browser, shots)
+            scenario_k(browser, shots)
         finally:
             browser.close()
     say("ALL BROWSER CHECKS PASS")

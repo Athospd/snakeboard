@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Remote watch mode (#6): `snakeboard watch --log latest|<file>|<dir>|ssh://[user@]host[:port]/<path>`
+  mirrors a run started elsewhere — another terminal, a cluster login
+  node, a controller job — live and read-only, from its Snakemake log,
+  with no logger plugin on that run. A confined parser
+  (`src/snakeboard/logwatch.py`) turns the log stream into the same
+  events the logger plugin writes (job stats seed the counts, retries
+  count as retried-not-failed, controller `INFO:snakemake.logging:`
+  duplicates are dropped); the follower reads appended bytes locally
+  or over the user's own ssh (`tail -c +offset`), resumes after
+  drops with backoff and no double-counting, and rolls over to the
+  next run's log. Run all/Stop and node actions are disabled with an
+  explanation; the watched run is recorded like a board-started one.
+  Browser scenario K covers the local mirror; SSH resume is covered
+  by unit tests against a scripted fake ssh.
 - Bug fix: at narrow window widths the preview sidebar painted over
   the canvas (title over the widget buttons, Legend over pane text).
   bslib's default `--bslib-page-main-min-width: 576px` kept the canvas

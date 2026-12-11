@@ -133,6 +133,37 @@ the board's event log for watched runs, else from Snakemake's own
 per-output metadata — so a console or cluster run's timeline and
 replay work too, and `snakeboard state` reports the same bars.
 
+## Watching a run you didn't start
+
+Runs started somewhere else — another terminal, a cluster login node,
+a controller job — can be mirrored live, read-only, from their
+Snakemake log. The watched run does not need snakeboard's logger
+plugin, and the board never starts or stops anything in this mode
+(Run all/Stop and the node actions are disabled):
+
+```sh
+# the newest .snakemake/log/*.snakemake.log in this project
+snakeboard watch --log latest
+
+# a specific log file (e.g. a controller job's captured console)
+snakeboard watch --project path/to/pipeline --log /path/to/console.log
+
+# over ssh: a log file, or a pipeline folder (its newest log)
+snakeboard watch --project path/to/pipeline --log ssh://cluster/~/my-pipeline
+snakeboard watch --project path/to/pipeline --log ssh://user@cluster:2222/path/to/run.log
+```
+
+`--project` is your local copy of the pipeline (its Snakefile gives
+the graph, rule code and details); it defaults to the current folder.
+SSH uses your own `ssh` — keys, agent and `~/.ssh/config` included.
+Joining mid-run works (the log so far is read first, then followed),
+and a dropped SSH connection shows as “connection lost —
+reconnecting…” in the sidebar and resumes from where it left off,
+without double-counting jobs. Controller-job console logs, whose
+every message is repeated with an `INFO:snakemake.logging:` prefix,
+are de-duplicated. The watched run is recorded in the sidebar's Runs
+list marked as a watch, like a board-started run.
+
 ## Examples
 
 - `examples/workflow` — six rules, one failing on purpose: the tour.
