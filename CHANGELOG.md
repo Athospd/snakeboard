@@ -7,6 +7,14 @@
   `readme-clean.gif` on `media` was recorded that way, with no
   username in the path the board displays (#39).
 
+## [0.1.3] - 2026-12-13
+
+- Bug fix (urgent): a core-only install on Shiny 1.10 served unthemed
+  pages — Shiny 1.10 needs `libsass` to compile custom themes, which
+  only arrived via the preview extra's transitive deps. The core
+  dependency is now `shiny[theme]>=1.9.0`, so themed boards work on a
+  plain `pip install snakeboard`.
+
 ## [0.1.2] - 2026-12-11
 
 - Docs: new article "Watching a run you didn't start" for watch mode
