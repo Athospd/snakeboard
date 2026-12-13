@@ -50,13 +50,19 @@ def _smooth(f):
 class Take:
     """One recording: board server + page + screencast + event log."""
 
-    def __init__(self, name, workflow=None, n_rules=6, watch=False):
+    def __init__(self, name, workflow=None, n_rules=6, watch=False,
+                 stage_root=None):
         self.name = name
         self.build = DEMO / name / "build"
         self.frames = self.build / "frames"
         self.workflow_src = Path(workflow) if workflow else ROOT / "examples" / "workflow"
         self.n_rules = n_rules
         self.watch = watch          # serve in read-only watch mode (#6)
+        # stage_root: copy the workflow under this folder instead of a
+        # %TEMP% dir, so paths the board displays name no user (#39)
+        self.stage_root = stage_root or os.environ.get(
+            "SNAKEBOARD_DEMO_STAGE_ROOT")
+        self._stage_base = None
         self.events = []
         self.cursor = []
         self.pos = (1100.0, 640.0)          # gif-take.R's resting place
@@ -76,8 +82,16 @@ class Take:
         if self.frames.exists():
             shutil.rmtree(self.frames)
         self.frames.mkdir(parents=True)
-        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        td = Path(self._tmp.name)
+        if self.stage_root:
+            td = Path(self.stage_root) / self.name
+            if td.exists():
+                shutil.rmtree(td)
+            td.mkdir(parents=True)
+            self._stage_base = td
+        else:
+            self._tmp = tempfile.TemporaryDirectory(
+                ignore_cleanup_errors=True)
+            td = Path(self._tmp.name)
         self.wf = bc.fresh_workflow(td / "workflow") \
             if self.workflow_src == ROOT / "examples" / "workflow" else \
             self._copy(self.workflow_src, td / "workflow")
@@ -127,7 +141,10 @@ class Take:
             finally:
                 self._pw.stop()
                 self.server.stop()
-                self._tmp.cleanup()
+                if self._tmp is not None:
+                    self._tmp.cleanup()
+                elif self._stage_base is not None:
+                    shutil.rmtree(self._stage_base, ignore_errors=True)
         return False
 
     # -- recording ---------------------------------------------------------

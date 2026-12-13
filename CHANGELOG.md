@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Demo driver: optional staging root (`SNAKEBOARD_DEMO_STAGE_ROOT`)
+  so recordings can stage workflow copies outside `%TEMP%` — the
+  `readme-clean.gif` on `media` was recorded that way, with no
+  username in the path the board displays (#39).
+
 ## [0.1.2] - 2026-12-11
 
 - Docs: new article "Watching a run you didn't start" for watch mode
