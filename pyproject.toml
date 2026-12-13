@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "snakeboard"
-version = "0.1.2"
+version = "0.1.3"
 description = "A board for a Snakemake pipeline, served from Python"
 readme = "README.md"
 license = { text = "MIT" }
@@ -22,9 +22,12 @@ classifiers = [
 ]
 # Snakemake is pinned to the 9.x series: the logger-plugin interface and the
 # DAG API it exposes are what this board is built on, and they changed in 9.0.
+# shiny[theme] (not plain shiny): our themes compile custom Sass at runtime,
+# which since shiny 1.10 needs libsass — the [theme] extra provides it, so a
+# core-only install serves themed pages instead of silently falling back.
 dependencies = [
     "snakemake>=9.27.2,<10",
-    "shiny>=1.9.0",
+    "shiny[theme]>=1.9.0",
     "htmltools>=0.5.0",
     "faicons>=0.2.0",
 ]
