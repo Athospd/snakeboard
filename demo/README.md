@@ -45,6 +45,11 @@ python demo/gif.py walkthrough --video # the captioned mp4
 python demo/gif.py readme --stills 2 6 10  # finished-cut frames, to check
 ```
 
+Set `SNAKEBOARD_DEMO_STAGE_ROOT` (e.g. `C:\sbgif`) to stage workflow
+copies under that folder instead of `%TEMP%`, so paths the board
+displays (its address bar) name no user — `readme-clean.gif` on
+`media` was recorded that way for sharing outside the project (#39).
+
 ## Checking a take without watching it
 
 ```sh

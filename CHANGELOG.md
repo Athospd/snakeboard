@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Demo driver: optional staging root (`SNAKEBOARD_DEMO_STAGE_ROOT`)
+  so recordings can stage workflow copies outside `%TEMP%` — the
+  `readme-clean.gif` on `media` was recorded that way, with no
+  username in the path the board displays (#39).
+
 ## [0.1.3] - 2026-12-13
 
 - Bug fix (urgent): a core-only install on Shiny 1.10 served unthemed
