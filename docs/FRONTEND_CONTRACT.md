@@ -1,8 +1,8 @@
 # The front-end contract, and the vendored bundle
 
 snakeboard's front end is the React Flow widget shared with the R board.
-The contract between the widget and any host is frozen by **ADR 0006 in
-the R board's repository** (linked from the README); this page is the
+The contract between the widget and any host is frozen by
+[ADR 0001](adr/0001-shared-front-end-frozen-contract.md); this page is the
 working copy for this package: what the host must do, and exactly which
 bundle it is doing it with.
 
@@ -89,7 +89,7 @@ every node's settled status, or rules a Stop interrupted stay "running".
 
 ## The vendored bundle
 
-Vendoring is the interim step ADR 0006 allows until both boards need a
+Vendoring is the interim step ADR 0001 allows until both boards need a
 widget change (then: an npm package). Refresh it with
 `python tools/vendor_frontend.py --bundle <bundle.js> --react <dir>`
 and update this table and `BUNDLE_VERSION` in `src/snakeboard/app.py`

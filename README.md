@@ -17,8 +17,8 @@ reason in the details pane, then only count rebuilt](https://raw.githubuserconte
 snakeboard shares its front end with the R board it was built alongside:
 one React Flow widget, two hosts, and a frozen contract between them
 ([`docs/FRONTEND_CONTRACT.md`](docs/FRONTEND_CONTRACT.md); the contract
-decision is ADR 0006 in
-[that repository](https://github.com/Athospd/targetsboard/blob/main/docs/adr/0006-shared-front-end-frozen-contract.md)).
+decision is
+[ADR 0001](docs/adr/0001-shared-front-end-frozen-contract.md)).
 This package was promoted from a throwaway spike that proved the shape
 (the shared widget running unchanged under Shiny for Python).
 

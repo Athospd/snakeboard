@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Docs: the decision to share the front end under a frozen contract now
+  lives here, as `docs/adr/0001-shared-front-end-frozen-contract.md`. It
+  was drafted as targetsboard's ADR 0006 but never published there, so
+  the README's link to it was broken.
 - Demo driver: optional staging root (`SNAKEBOARD_DEMO_STAGE_ROOT`)
   so recordings can stage workflow copies outside `%TEMP%` — the
   `readme-clean.gif` on `media` was recorded that way, with no

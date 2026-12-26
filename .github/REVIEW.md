@@ -66,7 +66,7 @@ Adapted from targetsboard's `REVIEW.md`, whose sections this mirrors.
 - [ ] **Media off main**: videos and large images go on the `media`
   branch (`demo/`); frames/GIFs/mp4s are never committed on `main`.
 - [ ] **The vendored front-end bundle is frozen**
-  (`docs/FRONTEND_CONTRACT.md`, ADR 0006 upstream): a bundle change
+  (`docs/FRONTEND_CONTRACT.md`, `docs/adr/0001`): a bundle change
   goes through the revendor process with hashes, never a quiet
   edit of `www/`.
 - [ ] **CHANGELOG** has an entry under `## Unreleased`, not under a
