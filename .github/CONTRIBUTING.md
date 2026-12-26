@@ -23,7 +23,7 @@ Layout:
     Snakemake discovers (`--logger snakeboard`).
 - `www/` (inside the package): the **vendored** React front-end
   bundle, shared byte-exact with the R board. Frozen contract:
-  `docs/FRONTEND_CONTRACT.md` (upstream ADR 0006). Don't edit it
+  `docs/FRONTEND_CONTRACT.md` (`docs/adr/0001`). Don't edit it
   casually; changes go through the revendor process there.
 - `examples/`: runnable workflows (each covered by
   `tests/test_examples_port.py`); `demo/`: recorded takes (GIFs/mp4

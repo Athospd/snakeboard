@@ -13,7 +13,7 @@
 
 Prints the SHA-256 of each copied file: paste the table into
 docs/FRONTEND_CONTRACT.md, and bump BUNDLE_VERSION in app.py. Vendoring a
-bundle is an interim step (ADR 0006 in the R board's repository);
+bundle is an interim step (docs/adr/0001);
 when both boards need a widget change, the widget becomes an npm package
 and this script goes away.
 """

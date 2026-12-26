@@ -56,11 +56,12 @@ checkpoints not handled mid-run.
 
 ### Step 0 — in the R board's repository, before switching here
 
-One item, already drafted: commit ADR 0006 (shared front end, frozen
-contract). It lives there because that repository owns `srcjs/` and the
-contract. Optionally comment issue #108 there linking this repository.
+One item: record the decision on the shared front end and its frozen
+contract. It was drafted there as ADR 0006, and now lives here as
+[ADR 0001](adr/0001-shared-front-end-frozen-contract.md). Optionally
+comment issue #108 there linking this repository.
 
-*Done when:* ADR 0006 is committed on the targetsboard side. **This is
+*Done when:* the decision is committed (this repository's ADR 0001). **This is
 the moment to move the working folder to this repository** (see
 "Repository boundary" below). Everything after this step happens here.
 
@@ -225,7 +226,8 @@ record, the restart recolor with no run clicked, and the log.*
 A rule with 500 wildcard values is one pattern node today. Unfolding it
 to its jobs is the board's branches view, and the first step that may
 need a **widget** change — which means work in the R board's repository
-(`srcjs/`) plus re-vendoring here, under ADR 0006's amendment rule.
+(`srcjs/`) plus re-vendoring here, under the amendment rule of this
+repository's ADR 0001.
 
 - Data: per-job inputs/outputs/wildcards from metadata + `job_info`
   events; click a job → its files, shell command, log.
@@ -238,8 +240,9 @@ and folded back, in a browser check.
 *Status: done, host-side only — the widget already spoke unfold
 (the `unfold` command, Branches toolbar button, `branch_click`
 input), so no `srcjs/` change and no re-vendoring were needed; the
-usage is recorded in `docs/FRONTEND_CONTRACT.md` of this repo (an
-ADR 0006 wording refresh on the R side remains optional follow-up).
+usage is recorded in `docs/FRONTEND_CONTRACT.md` of this repo (a
+wording refresh of this repository's ADR 0001 remains optional
+follow-up).
 Per-job entries (wildcards, inputs, outputs, params, log, shell
 command) are extracted in the wrapper; branch statuses layer live
 logger statuses (by wildcards) over recorded errors over the
@@ -318,12 +321,12 @@ so both boards would take them together or not at all:
 
 ## Repository boundary — read this before touching anything
 
-Two repositories, deliberately separate (ADR 0006):
+Two repositories, deliberately separate (this repository's ADR 0001):
 
 | | This repo (snakeboard) | R board repo (targetsboard) |
 |---|---|---|
 | Path here | `C:\Users\ap_da\snakeboard` | `…\orca\workspaces\targetsboard\queenfish` |
-| Owns | all Python: board, poller, plugin, tests, docs, PyPI releases | `srcjs/` widget, the contract, ADRs, CRAN releases |
+| Owns | all Python: board, poller, plugin, tests, docs, the contract's record (ADR 0001), PyPI releases | `srcjs/` widget, its own ADRs, CRAN releases |
 | Crossing point | the vendored bundle in `src/snakeboard/www/`, refreshed with `tools/vendor_frontend.py` | the built bundle in `inst/htmlwidgets/` |
 
 Rules that keep them unmixed:
